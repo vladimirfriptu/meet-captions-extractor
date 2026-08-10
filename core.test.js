@@ -127,3 +127,47 @@ test('formatSessionDate renders a short day and time', () => {
   const startedAt = new Date(2026, 7, 10, 14, 32).getTime();
   assert.strictEqual(core.formatSessionDate(startedAt), '10 Aug, 14:32');
 });
+
+test('sanitizeDownloadPath accepts and normalises a relative path', () => {
+  assert.deepStrictEqual(core.sanitizeDownloadPath('  meets/2026/  '), {
+    ok: true,
+    value: 'meets/2026',
+    error: '',
+  });
+  assert.strictEqual(core.sanitizeDownloadPath('/meets//2026').value, 'meets/2026');
+  assert.strictEqual(core.sanitizeDownloadPath('meets\\2026').value, 'meets/2026');
+});
+
+test('sanitizeDownloadPath treats empty input as ask-every-time', () => {
+  assert.deepStrictEqual(core.sanitizeDownloadPath(''), { ok: true, value: '', error: '' });
+  assert.deepStrictEqual(core.sanitizeDownloadPath('   '), { ok: true, value: '', error: '' });
+  assert.deepStrictEqual(core.sanitizeDownloadPath(null), { ok: true, value: '', error: '' });
+});
+
+test('sanitizeDownloadPath rejects escapes and illegal characters', () => {
+  assert.strictEqual(core.sanitizeDownloadPath('~/meets').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('C:\\meets').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('../meets').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('meets/../..').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('meets/./2026').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('meets/a?b').ok, false);
+  assert.ok(core.sanitizeDownloadPath('../meets').error.length > 0);
+});
+
+test('resolveDownloadTarget prefixes the path and skips the save dialog', () => {
+  assert.deepStrictEqual(core.resolveDownloadTarget('meets/2026', 'a.txt'), {
+    filename: 'meets/2026/a.txt',
+    saveAs: false,
+  });
+});
+
+test('resolveDownloadTarget asks where to save when no path is configured', () => {
+  assert.deepStrictEqual(core.resolveDownloadTarget('', 'a.txt'), {
+    filename: 'a.txt',
+    saveAs: true,
+  });
+  assert.deepStrictEqual(core.resolveDownloadTarget('../escape', 'a.txt'), {
+    filename: 'a.txt',
+    saveAs: true,
+  });
+});

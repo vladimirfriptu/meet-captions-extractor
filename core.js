@@ -91,6 +91,35 @@
     return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${hh}:${mm}`;
   }
 
+  function sanitizeDownloadPath(input) {
+    const raw = String(input == null ? '' : input).trim();
+    if (!raw) return { ok: true, value: '', error: '' };
+    if (raw.startsWith('~')) {
+      return { ok: false, value: '', error: 'Home-relative paths are not allowed.' };
+    }
+    if (/^[a-zA-Z]:[\\\/]/.test(raw)) {
+      return { ok: false, value: '', error: 'Absolute paths are not allowed.' };
+    }
+    const slashed = raw.replace(/\\/g, '/');
+    if (/[<>:"|?*]/.test(slashed) || /[\u0000-\u001f]/.test(slashed)) {
+      return { ok: false, value: '', error: 'Path contains characters that are not allowed.' };
+    }
+    const segments = slashed.split('/').filter(Boolean);
+    if (segments.includes('..')) {
+      return { ok: false, value: '', error: '".." is not allowed in the path.' };
+    }
+    if (segments.includes('.')) {
+      return { ok: false, value: '', error: '"." is not allowed in the path.' };
+    }
+    return { ok: true, value: segments.join('/'), error: '' };
+  }
+
+  function resolveDownloadTarget(path, filename) {
+    const clean = sanitizeDownloadPath(path);
+    if (!clean.ok || !clean.value) return { filename, saveAs: true };
+    return { filename: `${clean.value}/${filename}`, saveAs: false };
+  }
+
   const api = {
     formatTime,
     parseRow,
@@ -101,6 +130,8 @@
     parseMeetId,
     parseMeetTitle,
     formatSessionDate,
+    sanitizeDownloadPath,
+    resolveDownloadTarget,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
