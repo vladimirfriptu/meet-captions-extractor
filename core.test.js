@@ -100,3 +100,30 @@ test('buildDownload builds a timestamped filename and transcript content', () =>
   assert.ok(result.content.includes('# Meet transcript — 2026-06-01 14:32'));
   assert.ok(result.content.includes('[00:00] Oleksii Kuzmenko: hello'));
 });
+
+test('parseMeetId extracts the meeting code from a Meet URL', () => {
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/abc-defg-hij'), 'abc-defg-hij');
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/abc-defg-hij?authuser=0'), 'abc-defg-hij');
+});
+
+test('parseMeetId returns null outside a meeting', () => {
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/'), null);
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/landing'), null);
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/lookup/abc'), null);
+  assert.strictEqual(core.parseMeetId('not a url'), null);
+});
+
+test('parseMeetTitle strips the Google Meet suffix', () => {
+  assert.strictEqual(core.parseMeetTitle('Weekly sync - Google Meet', 'abc-defg-hij'), 'Weekly sync');
+});
+
+test('parseMeetTitle falls back to the meet id when there is no real title', () => {
+  assert.strictEqual(core.parseMeetTitle('Meet - abc-defg-hij', 'abc-defg-hij'), 'abc-defg-hij');
+  assert.strictEqual(core.parseMeetTitle('Meet', 'abc-defg-hij'), 'abc-defg-hij');
+  assert.strictEqual(core.parseMeetTitle('', 'abc-defg-hij'), 'abc-defg-hij');
+});
+
+test('formatSessionDate renders a short day and time', () => {
+  const startedAt = new Date(2026, 7, 10, 14, 32).getTime();
+  assert.strictEqual(core.formatSessionDate(startedAt), '10 Aug, 14:32');
+});

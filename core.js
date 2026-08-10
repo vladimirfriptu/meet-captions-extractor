@@ -59,6 +59,38 @@
     return { filename, content };
   }
 
+  const MEET_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function parseMeetId(url) {
+    let pathname;
+    try {
+      const parsed = new URL(url);
+      pathname = parsed.pathname;
+    } catch (e) {
+      return null;
+    }
+    const segments = pathname.split('/').filter(Boolean);
+    if (segments.length !== 1) return null;
+    return MEET_CODE.test(segments[0]) ? segments[0] : null;
+  }
+
+  function parseMeetTitle(documentTitle, meetId) {
+    const withoutSuffix = String(documentTitle || '').replace(/\s*[-–—]\s*Google Meet\s*$/i, '');
+    const withoutPrefix = withoutSuffix.replace(/^Meet\s*[-–—]\s*/i, '');
+    const title = withoutPrefix.trim();
+    if (!title || title.toLowerCase() === 'meet' || title === meetId) return meetId;
+    return title;
+  }
+
+  function formatSessionDate(startedAt) {
+    const d = new Date(startedAt);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${hh}:${mm}`;
+  }
+
   const api = {
     formatTime,
     parseRow,
@@ -66,6 +98,9 @@
     findCaptionsContainer,
     buildTranscript,
     buildDownload,
+    parseMeetId,
+    parseMeetTitle,
+    formatSessionDate,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
