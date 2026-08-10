@@ -52,13 +52,13 @@ function render() {
   }
   listEl.scrollTop = listEl.scrollHeight;
 
-  previousEl.hidden = view.previous.length === 0;
-  previousList.render(previousListEl, view.previous, {
+  const shown = previousList.render(previousListEl, view.previous, {
     classPrefix: 'previous-',
     buttonClass: 'icon-btn',
     onDownload: downloadSession,
     onDelete: deleteSession,
   });
+  previousEl.hidden = shown === 0;
 }
 
 function downloadSession(session) {
@@ -77,10 +77,14 @@ async function deleteSession(meetId) {
 }
 
 function clearActive() {
+  if (!view.active) return;
+  const meetId = view.active.meetId;
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     const tab = tabs[0];
     if (tab && tab.id != null) {
-      chrome.tabs.sendMessage(tab.id, { type: 'mce-reset' }, () => {
+      // The receiver drops the message unless meetId matches its own session:
+      // the foreground tab is not necessarily the meeting rendered above.
+      chrome.tabs.sendMessage(tab.id, { type: 'mce-reset', meetId }, () => {
         void chrome.runtime.lastError;
       });
     }

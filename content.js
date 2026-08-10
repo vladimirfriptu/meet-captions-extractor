@@ -10,6 +10,7 @@
   const state = {
     meetId: null,
     session: null,
+    sessionStored: false,
     previous: [],
     nodeToId: new WeakMap(),
     container: null,
@@ -26,8 +27,12 @@
 
   let persistTimer = null;
 
+  // A session earns its storage key only once it has something worth keeping.
+  // Opening a meeting link and never joining must leave nothing behind, or the
+  // empty row would both offer a dead download and, being the newest session,
+  // evict a genuine older transcript when the 20-session cap bites.
   function flushPersist() {
-    if (!state.session) return;
+    if (!state.session || !state.sessionStored) return;
     sessionStore.save(state.session).catch((e) => {
       console.warn('[mce] persist failed:', e.message);
     });
@@ -62,6 +67,7 @@
     state.session.nextId = 1;
     state.session.t0 = Date.now();
     state.nodeToId = new WeakMap();
+    state.sessionStored = true;
     flushPersist();
     updateCount();
     renderPanel();
@@ -133,13 +139,13 @@
 
     const prev = panel.querySelector('.mce-prev');
     const prevList = panel.querySelector('.mce-prev-list');
-    prev.hidden = state.previous.length === 0;
-    previousList.render(prevList, state.previous, {
+    const shown = previousList.render(prevList, state.previous, {
       classPrefix: 'mce-prev-',
       buttonClass: 'mce-icon-btn',
       onDownload: downloadSession,
       onDelete: deleteSession,
     });
+    prev.hidden = shown === 0;
   }
 
   function positionPanel() {
@@ -326,6 +332,7 @@
         state.session.records.push({ id, speaker: parsed.speaker, text: parsed.text, t });
       }
     }
+    if (state.session.records.length) state.sessionStored = true;
     persist();
     syncToolbar();
   }
@@ -385,10 +392,12 @@
     try {
       if (!meetId) {
         state.session = null;
+        state.sessionStored = false;
       } else {
         const existing = await sessionStore.load(meetId);
         if (existing) {
           state.session = existing;
+          state.sessionStored = true;
         } else {
           const now = Date.now();
           state.session = {
@@ -399,7 +408,7 @@
             nextId: 1,
             records: [],
           };
-          await sessionStore.save(state.session);
+          state.sessionStored = false;
         }
       }
       await refreshPrevious();
@@ -410,6 +419,7 @@
       // instead of treating this broken half-state as the current session.
       state.meetId = null;
       state.session = null;
+      state.sessionStored = false;
     }
     syncToolbar();
   }
@@ -425,7 +435,12 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'mce-reset') clearTranscript();
+    if (!msg || msg.type !== 'mce-reset') return;
+    // The popup shows whichever tab last wrote the active-meeting heartbeat, but
+    // sends the reset to the foreground tab — which may be a different meeting.
+    // Wiping the wrong transcript is unrecoverable, so a mismatch is a no-op.
+    if (msg.meetId !== state.meetId) return;
+    clearTranscript();
   });
 
   document.addEventListener(

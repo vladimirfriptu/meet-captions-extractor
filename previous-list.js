@@ -34,9 +34,13 @@
     return li;
   }
 
+  // Returns the number of rows drawn so hosts can hide the section without
+  // repeating the empty-session filter.
   function render(listEl, sessions, options) {
     listEl.textContent = '';
-    for (const session of sessions) listEl.appendChild(buildRow(session, options));
+    const visible = sessions.filter((session) => session.records.length > 0);
+    for (const session of visible) listEl.appendChild(buildRow(session, options));
+    return visible.length;
   }
 
   root.MeetCaptionsPreviousList = { render };

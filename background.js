@@ -29,3 +29,12 @@ async function handleDownload(msg) {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === 'mce-download') handleDownload(msg);
 });
+
+// The content script also runs maintenance, but only on a Meet page. Running it
+// here means an upgrading user finds their migrated transcript in the popup even
+// if they never open Meet again.
+chrome.runtime.onInstalled.addListener(() => {
+  sessionStore.runStartupMaintenance().catch((e) => {
+    console.warn('[mce] startup maintenance failed:', e.message);
+  });
+});
