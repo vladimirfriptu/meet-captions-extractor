@@ -1,15 +1,16 @@
 (function () {
   const core = self.MeetCaptionsCore;
+  const sessionStore = self.MeetCaptionsSessions;
   const BUTTON_ID = 'mce-cc-btn';
   const PANEL_ID = 'mce-panel';
   const PANEL_WIDTH = 340;
   const PREVIEW_LIMIT = 30;
 
   const state = {
-    t0: null,
-    records: [],
+    meetId: null,
+    session: null,
+    previous: [],
     nodeToId: new WeakMap(),
-    nextId: 1,
     container: null,
     observer: null,
     toolbarBtn: null,
@@ -18,17 +19,17 @@
     panelOpen: false,
   };
 
+  function activeRecords() {
+    return state.session ? state.session.records : [];
+  }
+
   let persistTimer = null;
 
   function flushPersist() {
-    chrome.storage.local.set(
-      { meetTranscript: { t0: state.t0, records: state.records } },
-      () => {
-        if (chrome.runtime.lastError) {
-          console.warn('[mce] persist failed:', chrome.runtime.lastError.message);
-        }
-      }
-    );
+    if (!state.session) return;
+    sessionStore.save(state.session).catch((e) => {
+      console.warn('[mce] persist failed:', e.message);
+    });
   }
 
   function persist() {
@@ -50,16 +51,18 @@
   }
 
   function downloadTranscript() {
-    if (!state.records.length) return;
-    const download = core.buildDownload(state.records, new Date());
+    const records = activeRecords();
+    if (!records.length) return;
+    const download = core.buildDownload(records, new Date());
     triggerDownload(download.filename, download.content);
   }
 
   function clearTranscript() {
-    state.records = [];
+    if (!state.session) return;
+    state.session.records = [];
+    state.session.nextId = 1;
+    state.session.t0 = Date.now();
     state.nodeToId = new WeakMap();
-    state.nextId = 1;
-    state.t0 = state.container ? Date.now() : null;
     flushPersist();
     updateCount();
     renderPanel();
@@ -88,7 +91,7 @@
   function renderPanel() {
     const panel = state.panel;
     if (!panel || !state.panelOpen) return;
-    const records = state.records;
+    const records = activeRecords();
     const count = records.length;
 
     const status = panel.querySelector('.mce-status');
@@ -214,7 +217,7 @@
 
   function updateCount() {
     if (!state.countEl) return;
-    const count = state.records.length;
+    const count = activeRecords().length;
     state.countEl.textContent = String(count);
     state.countEl.hidden = count === 0;
   }
@@ -283,16 +286,16 @@
       if (!parsed) continue;
       if (state.nodeToId.has(row)) {
         const id = state.nodeToId.get(row);
-        const rec = state.records.find((r) => r.id === id);
+        const rec = state.session.records.find((r) => r.id === id);
         if (rec) {
           rec.speaker = parsed.speaker;
           rec.text = parsed.text;
         }
       } else {
-        const id = state.nextId++;
+        const id = state.session.nextId++;
         state.nodeToId.set(row, id);
-        const t = state.t0 === null ? 0 : Date.now() - state.t0;
-        state.records.push({ id, speaker: parsed.speaker, text: parsed.text, t });
+        const t = Date.now() - state.session.t0;
+        state.session.records.push({ id, speaker: parsed.speaker, text: parsed.text, t });
       }
     }
     persist();
@@ -300,6 +303,11 @@
   }
 
   function tryAttach() {
+    if (!state.session) {
+      detachObserver();
+      syncToolbar();
+      return;
+    }
     if (state.container && !document.contains(state.container)) {
       if (state.observer) state.observer.disconnect();
       state.container = null;
@@ -310,7 +318,6 @@
       const container = core.findCaptionsContainer(document);
       if (container) {
         state.container = container;
-        if (state.t0 === null) state.t0 = Date.now();
         state.observer = new MutationObserver(() => ingest());
         state.observer.observe(container, {
           childList: true,
@@ -324,15 +331,60 @@
     syncToolbar();
   }
 
-  function restore() {
-    chrome.storage.local.get('meetTranscript', (data) => {
-      const saved = data && data.meetTranscript;
-      if (!saved) return;
-      state.t0 = saved.t0;
-      state.records = saved.records || [];
-      state.nextId = state.records.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-      updateCount();
-    });
+  function detachObserver() {
+    if (state.observer) state.observer.disconnect();
+    state.observer = null;
+    state.container = null;
+  }
+
+  async function refreshPrevious() {
+    const all = await sessionStore.loadAll();
+    state.previous = all.filter((s) => s.meetId !== state.meetId);
+    renderPanel();
+  }
+
+  async function switchSession(meetId) {
+    detachObserver();
+    if (persistTimer !== null) {
+      // A throttled write still pending when the meeting changes would
+      // otherwise be lost or, worse, land after the session swap.
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      flushPersist();
+    }
+    state.meetId = meetId;
+    state.nodeToId = new WeakMap();
+    if (!meetId) {
+      state.session = null;
+    } else {
+      const existing = await sessionStore.load(meetId);
+      if (existing) {
+        state.session = existing;
+      } else {
+        const now = Date.now();
+        state.session = {
+          meetId,
+          title: meetId,
+          startedAt: now,
+          t0: now,
+          nextId: 1,
+          records: [],
+        };
+        await sessionStore.save(state.session);
+      }
+    }
+    await refreshPrevious();
+    syncToolbar();
+  }
+
+  function syncTitle() {
+    if (!state.session) return;
+    const title = core.parseMeetTitle(document.title, state.session.meetId);
+    const isPlaceholder = !state.session.title || state.session.title === state.session.meetId;
+    if (isPlaceholder && title !== state.session.title) {
+      state.session.title = title;
+      persist();
+    }
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
@@ -354,9 +406,29 @@
     if (state.panelOpen) positionPanel();
   });
 
+  async function tick() {
+    const meetId = core.parseMeetId(location.href);
+    if (meetId !== state.meetId) await switchSession(meetId);
+    if (state.meetId) {
+      syncTitle();
+      sessionStore.touchActive(state.meetId).catch(() => {});
+    }
+    tryAttach();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    const keys = Object.keys(changes);
+    const ownKey = sessionStore.SESSION_PREFIX + state.meetId;
+    const touchesOther = keys.some(
+      (key) => key.startsWith(sessionStore.SESSION_PREFIX) && key !== ownKey
+    );
+    if (touchesOther) refreshPrevious();
+  });
+
   injectStyles();
-  restore();
-  setInterval(tryAttach, 1000);
+  sessionStore.runStartupMaintenance().then(tick);
+  setInterval(tick, 1000);
 
   // Debug handles for manual inspection from the DevTools console.
   self.__mceState = state;
