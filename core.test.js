@@ -171,3 +171,50 @@ test('resolveDownloadTarget asks where to save when no path is configured', () =
     saveAs: true,
   });
 });
+
+function makeSession(meetId, startedAt, records) {
+  return { meetId, title: meetId, startedAt, t0: startedAt, nextId: 1, records: records || [] };
+}
+
+test('sortSessions puts the newest session first', () => {
+  const sessions = [makeSession('a', 100), makeSession('b', 300), makeSession('c', 200)];
+  const sorted = core.sortSessions(sessions);
+  assert.deepStrictEqual(sorted.map((s) => s.meetId), ['b', 'c', 'a']);
+  assert.deepStrictEqual(sessions.map((s) => s.meetId), ['a', 'b', 'c']);
+});
+
+test('pruneSessions keeps the newest ones up to the limit', () => {
+  const sessions = [makeSession('a', 100), makeSession('b', 300), makeSession('c', 200)];
+  const result = core.pruneSessions(sessions, 2);
+  assert.deepStrictEqual(result.keep.map((s) => s.meetId), ['b', 'c']);
+  assert.deepStrictEqual(result.drop.map((s) => s.meetId), ['a']);
+});
+
+test('pruneSessions drops nothing at or below the limit', () => {
+  const sessions = [makeSession('a', 100), makeSession('b', 300)];
+  assert.deepStrictEqual(core.pruneSessions(sessions, 2).drop, []);
+  assert.deepStrictEqual(core.pruneSessions(sessions, 5).drop, []);
+});
+
+test('migrateLegacyTranscript converts a populated legacy value', () => {
+  const legacy = { t0: 1000, records: [{ id: 4, speaker: 'A', text: 'x', t: 0 }] };
+  const migrated = core.migrateLegacyTranscript(legacy, 9999);
+  assert.strictEqual(migrated.meetId, 'legacy');
+  assert.strictEqual(migrated.title, 'Previous recording');
+  assert.strictEqual(migrated.startedAt, 1000);
+  assert.strictEqual(migrated.t0, 1000);
+  assert.strictEqual(migrated.nextId, 5);
+  assert.strictEqual(migrated.records.length, 1);
+});
+
+test('migrateLegacyTranscript returns null for empty or absent values', () => {
+  assert.strictEqual(core.migrateLegacyTranscript(undefined, 1), null);
+  assert.strictEqual(core.migrateLegacyTranscript({ t0: 1, records: [] }, 1), null);
+});
+
+test('migrateLegacyTranscript falls back to now when t0 is missing', () => {
+  const legacy = { records: [{ id: 1, speaker: 'A', text: 'x', t: 0 }] };
+  const migrated = core.migrateLegacyTranscript(legacy, 9999);
+  assert.strictEqual(migrated.startedAt, 9999);
+  assert.strictEqual(migrated.t0, 9999);
+});

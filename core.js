@@ -120,6 +120,29 @@
     return { filename: `${clean.value}/${filename}`, saveAs: false };
   }
 
+  function sortSessions(sessions) {
+    return sessions.slice().sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  function pruneSessions(sessions, limit) {
+    const sorted = sortSessions(sessions);
+    return { keep: sorted.slice(0, limit), drop: sorted.slice(limit) };
+  }
+
+  function migrateLegacyTranscript(oldValue, now) {
+    if (!oldValue || !Array.isArray(oldValue.records) || !oldValue.records.length) return null;
+    const t0 = typeof oldValue.t0 === 'number' ? oldValue.t0 : now;
+    const maxId = oldValue.records.reduce((m, r) => Math.max(m, r.id), 0);
+    return {
+      meetId: 'legacy',
+      title: 'Previous recording',
+      startedAt: t0,
+      t0,
+      nextId: maxId + 1,
+      records: oldValue.records,
+    };
+  }
+
   const api = {
     formatTime,
     parseRow,
@@ -132,6 +155,9 @@
     formatSessionDate,
     sanitizeDownloadPath,
     resolveDownloadTarget,
+    sortSessions,
+    pruneSessions,
+    migrateLegacyTranscript,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
