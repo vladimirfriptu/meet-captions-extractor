@@ -354,26 +354,35 @@
     }
     state.meetId = meetId;
     state.nodeToId = new WeakMap();
-    if (!meetId) {
-      state.session = null;
-    } else {
-      const existing = await sessionStore.load(meetId);
-      if (existing) {
-        state.session = existing;
+    try {
+      if (!meetId) {
+        state.session = null;
       } else {
-        const now = Date.now();
-        state.session = {
-          meetId,
-          title: meetId,
-          startedAt: now,
-          t0: now,
-          nextId: 1,
-          records: [],
-        };
-        await sessionStore.save(state.session);
+        const existing = await sessionStore.load(meetId);
+        if (existing) {
+          state.session = existing;
+        } else {
+          const now = Date.now();
+          state.session = {
+            meetId,
+            title: meetId,
+            startedAt: now,
+            t0: now,
+            nextId: 1,
+            records: [],
+          };
+          await sessionStore.save(state.session);
+        }
       }
+      await refreshPrevious();
+    } catch (e) {
+      console.warn('[mce] switchSession failed:', e.message);
+      // Reset to null (not the target meetId) so the next tick's
+      // meetId !== state.meetId check is true again and retries the switch,
+      // instead of treating this broken half-state as the current session.
+      state.meetId = null;
+      state.session = null;
     }
-    await refreshPrevious();
     syncToolbar();
   }
 
@@ -407,13 +416,17 @@
   });
 
   async function tick() {
-    const meetId = core.parseMeetId(location.href);
-    if (meetId !== state.meetId) await switchSession(meetId);
-    if (state.meetId) {
-      syncTitle();
-      sessionStore.touchActive(state.meetId).catch(() => {});
+    try {
+      const meetId = core.parseMeetId(location.href);
+      if (meetId !== state.meetId) await switchSession(meetId);
+      if (state.meetId) {
+        syncTitle();
+        sessionStore.touchActive(state.meetId).catch(() => {});
+      }
+      tryAttach();
+    } catch (e) {
+      console.warn('[mce] tick failed:', e.message);
     }
-    tryAttach();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
