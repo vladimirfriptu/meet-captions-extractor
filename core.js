@@ -101,6 +101,9 @@
       return { ok: false, value: '', error: 'Absolute paths are not allowed.' };
     }
     const slashed = raw.replace(/\\/g, '/');
+    if (slashed.startsWith('/')) {
+      return { ok: false, value: '', error: 'Absolute paths are not allowed.' };
+    }
     if (/[<>:"|?*]/.test(slashed) || /[\u0000-\u001f]/.test(slashed)) {
       return { ok: false, value: '', error: 'Path contains characters that are not allowed.' };
     }

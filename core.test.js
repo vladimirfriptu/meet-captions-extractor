@@ -134,7 +134,7 @@ test('sanitizeDownloadPath accepts and normalises a relative path', () => {
     value: 'meets/2026',
     error: '',
   });
-  assert.strictEqual(core.sanitizeDownloadPath('/meets//2026').value, 'meets/2026');
+  assert.strictEqual(core.sanitizeDownloadPath('meets//2026/').value, 'meets/2026');
   assert.strictEqual(core.sanitizeDownloadPath('meets\\2026').value, 'meets/2026');
 });
 
@@ -147,6 +147,9 @@ test('sanitizeDownloadPath treats empty input as ask-every-time', () => {
 test('sanitizeDownloadPath rejects escapes and illegal characters', () => {
   assert.strictEqual(core.sanitizeDownloadPath('~/meets').ok, false);
   assert.strictEqual(core.sanitizeDownloadPath('C:\\meets').ok, false);
+  assert.strictEqual(core.sanitizeDownloadPath('/meets//2026').ok, false);
+  assert.ok(core.sanitizeDownloadPath('/meets//2026').error.length > 0);
+  assert.strictEqual(core.sanitizeDownloadPath('\\meets').ok, false);
   assert.strictEqual(core.sanitizeDownloadPath('../meets').ok, false);
   assert.strictEqual(core.sanitizeDownloadPath('meets/../..').ok, false);
   assert.strictEqual(core.sanitizeDownloadPath('meets/./2026').ok, false);
