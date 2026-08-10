@@ -99,3 +99,29 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 loadView();
+
+const pathInput = document.getElementById('download-path');
+const pathHint = document.getElementById('path-hint');
+const DEFAULT_HINT = 'Inside your Downloads folder. Empty → ask every time.';
+
+let pathSaveTimer = null;
+
+function onPathInput() {
+  const check = core.sanitizeDownloadPath(pathInput.value);
+  pathHint.textContent = check.ok ? DEFAULT_HINT : check.error;
+  pathHint.classList.toggle('hint--error', !check.ok);
+  if (!check.ok) return;
+  if (pathSaveTimer !== null) clearTimeout(pathSaveTimer);
+  pathSaveTimer = setTimeout(() => {
+    pathSaveTimer = null;
+    sessionStore.saveSettings({ downloadPath: check.value });
+  }, 400);
+}
+
+async function loadPathSetting() {
+  const settings = await sessionStore.loadSettings();
+  pathInput.value = settings.downloadPath;
+}
+
+pathInput.addEventListener('input', onPathInput);
+loadPathSetting();

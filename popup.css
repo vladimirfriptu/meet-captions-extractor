@@ -173,3 +173,41 @@ h1 {
 .icon-btn:hover {
   background: #f8f9fa;
 }
+
+.settings {
+  padding: 8px 14px 12px;
+  border-top: 1px solid #e8eaed;
+}
+
+.settings summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #5f6368;
+}
+
+.settings label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: 12px;
+}
+
+.settings input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #5f6368;
+}
+
+.hint--error {
+  color: #d93025;
+}
