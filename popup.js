@@ -1,25 +1,34 @@
 const core = window.MeetCaptionsCore;
+const sessionStore = window.MeetCaptionsSessions;
+const previousList = window.MeetCaptionsPreviousList;
 const MAX_PREVIEW = 30;
 
 const statusEl = document.getElementById('status');
 const listEl = document.getElementById('messages');
 const downloadBtn = document.getElementById('download');
 const clearBtn = document.getElementById('clear');
+const previousEl = document.getElementById('previous');
+const previousListEl = document.getElementById('previous-list');
 
-function getRecords(cb) {
-  chrome.storage.local.get('meetTranscript', (data) => {
-    const saved = data && data.meetTranscript;
-    cb(saved && saved.records ? saved.records : []);
-  });
+const view = { active: null, previous: [] };
+
+async function loadView() {
+  const activeMeetId = await sessionStore.getActiveMeetId();
+  const all = await sessionStore.loadAll();
+  view.active = activeMeetId ? all.find((s) => s.meetId === activeMeetId) || null : null;
+  view.previous = all.filter((s) => !view.active || s.meetId !== view.active.meetId);
+  render();
 }
 
-function render(records) {
+function render() {
+  const records = view.active ? view.active.records : [];
   const count = records.length;
   statusEl.textContent = count
     ? `${count} line${count === 1 ? '' : 's'} recorded`
     : 'Open captions (CC) in a Meet call to start recording.';
   downloadBtn.disabled = count === 0;
   clearBtn.disabled = count === 0;
+  downloadBtn.textContent = count ? `Download .txt (${count})` : 'Download .txt';
 
   listEl.textContent = '';
   const recent = records.slice(-MAX_PREVIEW);
@@ -42,43 +51,51 @@ function render(records) {
     listEl.appendChild(li);
   }
   listEl.scrollTop = listEl.scrollHeight;
-}
 
-function download() {
-  getRecords((records) => {
-    if (!records.length) return;
-    const result = core.buildDownload(records, new Date());
-    const blob = new Blob([result.content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = result.filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  previousEl.hidden = view.previous.length === 0;
+  previousList.render(previousListEl, view.previous, {
+    classPrefix: 'previous-',
+    buttonClass: 'icon-btn',
+    onDownload: downloadSession,
+    onDelete: deleteSession,
   });
 }
 
-function clearAll() {
-  chrome.storage.local.remove('meetTranscript', () => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const tab = tabs[0];
-      if (tab && tab.id != null) {
-        chrome.tabs.sendMessage(tab.id, { type: 'mce-reset' }, () => {
-          void chrome.runtime.lastError;
-        });
-      }
-      render([]);
-    });
+function downloadSession(session) {
+  if (!session || !session.records.length) return;
+  const result = core.buildDownload(session.records, new Date(session.startedAt));
+  chrome.runtime.sendMessage({
+    type: 'mce-download',
+    filename: result.filename,
+    content: result.content,
   });
 }
 
-downloadBtn.addEventListener('click', download);
-clearBtn.addEventListener('click', clearAll);
+async function deleteSession(meetId) {
+  await sessionStore.remove(meetId);
+  await loadView();
+}
+
+function clearActive() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const tab = tabs[0];
+    if (tab && tab.id != null) {
+      chrome.tabs.sendMessage(tab.id, { type: 'mce-reset' }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
+  });
+}
+
+downloadBtn.addEventListener('click', () => downloadSession(view.active));
+clearBtn.addEventListener('click', clearActive);
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.meetTranscript) return;
-  const next = changes.meetTranscript.newValue;
-  render(next && next.records ? next.records : []);
+  if (area !== 'local') return;
+  const touchesSession = Object.keys(changes).some((key) =>
+    key.startsWith(sessionStore.SESSION_PREFIX)
+  );
+  if (touchesSession) loadView();
 });
 
-getRecords(render);
+loadView();

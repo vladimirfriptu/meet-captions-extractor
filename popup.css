@@ -111,3 +111,65 @@ h1 {
   background: #e8eaed;
   color: #9aa0a6;
 }
+
+.previous {
+  padding: 8px 14px 10px;
+  border-top: 1px solid #e8eaed;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.previous h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #5f6368;
+}
+
+.previous-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.previous-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.previous-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.previous-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previous-date {
+  display: block;
+  font-size: 11px;
+  color: #9aa0a6;
+}
+
+.icon-btn {
+  padding: 4px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a73e8;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.icon-btn:hover {
+  background: #f8f9fa;
+}
