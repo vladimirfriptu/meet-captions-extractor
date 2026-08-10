@@ -57,18 +57,35 @@
   }
 
   async function deleteSession(meetId) {
-    await sessionStore.remove(meetId);
-    await refreshPrevious();
+    try {
+      await sessionStore.remove(meetId);
+      await refreshPrevious();
+    } catch (e) {
+      console.warn('[mce] delete failed:', e.message);
+    }
   }
 
+  // Clearing drops the key rather than storing an empty session: an emptied
+  // session is invisible in both lists, so a stored one would be undeletable
+  // while still holding a slot against the 20-session cap.
   function clearTranscript() {
     if (!state.session) return;
+    const now = Date.now();
     state.session.records = [];
     state.session.nextId = 1;
-    state.session.t0 = Date.now();
+    state.session.t0 = now;
+    state.session.startedAt = now;
     state.nodeToId = new WeakMap();
-    state.sessionStored = true;
-    flushPersist();
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    if (state.sessionStored) {
+      state.sessionStored = false;
+      sessionStore.remove(state.session.meetId).catch((e) => {
+        console.warn('[mce] clear failed:', e.message);
+      });
+    }
     updateCount();
     renderPanel();
   }
@@ -479,11 +496,20 @@
     const touchesOther = keys.some(
       (key) => key.startsWith(sessionStore.SESSION_PREFIX) && key !== ownKey
     );
-    if (touchesOther) refreshPrevious();
+    if (touchesOther) {
+      refreshPrevious().catch((e) => {
+        console.warn('[mce] previous list refresh failed:', e.message);
+      });
+    }
   });
 
   injectStyles();
-  sessionStore.runStartupMaintenance().then(tick);
+  sessionStore
+    .runStartupMaintenance()
+    .catch((e) => {
+      console.warn('[mce] startup maintenance failed:', e.message);
+    })
+    .then(tick);
   setInterval(tick, 1000);
 
   // Debug handles for manual inspection from the DevTools console.

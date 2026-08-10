@@ -16,7 +16,10 @@
     const sessions = Object.keys(all)
       .filter((key) => key.startsWith(SESSION_PREFIX))
       .map((key) => all[key])
-      .filter((session) => session && typeof session.startedAt === 'number');
+      .filter(
+        (session) =>
+          session && typeof session.startedAt === 'number' && Array.isArray(session.records)
+      );
     return core.sortSessions(sessions);
   }
 

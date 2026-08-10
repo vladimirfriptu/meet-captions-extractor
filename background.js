@@ -13,16 +13,29 @@ function toDataUrl(content) {
 }
 
 async function handleDownload(msg) {
-  const settings = await sessionStore.loadSettings();
-  const target = core.resolveDownloadTarget(settings.downloadPath, msg.filename);
+  let target = { filename: msg.filename, saveAs: true };
   try {
-    await chrome.downloads.download({
-      url: toDataUrl(msg.content),
-      filename: target.filename,
-      saveAs: target.saveAs,
-    });
+    const settings = await sessionStore.loadSettings();
+    target = core.resolveDownloadTarget(settings.downloadPath, msg.filename);
+  } catch (e) {
+    console.warn('[mce] settings read failed, falling back to the save dialog:', e.message);
+  }
+
+  const url = toDataUrl(msg.content);
+  try {
+    await chrome.downloads.download({ url, filename: target.filename, saveAs: target.saveAs });
+    return;
   } catch (e) {
     console.warn('[mce] download failed:', e.message);
+  }
+
+  // Chrome validates filenames more strictly than sanitizeDownloadPath does, so a
+  // configured folder it rejects would otherwise make the button do nothing at all.
+  if (target.saveAs) return;
+  try {
+    await chrome.downloads.download({ url, filename: msg.filename, saveAs: true });
+  } catch (e) {
+    console.warn('[mce] download retry failed:', e.message);
   }
 }
 

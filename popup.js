@@ -109,17 +109,37 @@ const pathHint = document.getElementById('path-hint');
 const DEFAULT_HINT = 'Inside your Downloads folder. Empty → ask every time.';
 
 let pathSaveTimer = null;
+let pendingPath = null;
+
+function flushPathSetting() {
+  if (pathSaveTimer !== null) {
+    clearTimeout(pathSaveTimer);
+    pathSaveTimer = null;
+  }
+  if (pendingPath === null) return;
+  const path = pendingPath;
+  pendingPath = null;
+  sessionStore.saveSettings({ downloadPath: path });
+}
 
 function onPathInput() {
   const check = core.sanitizeDownloadPath(pathInput.value);
   pathHint.textContent = check.ok ? DEFAULT_HINT : check.error;
   pathHint.classList.toggle('hint--error', !check.ok);
-  if (!check.ok) return;
-  if (pathSaveTimer !== null) clearTimeout(pathSaveTimer);
-  pathSaveTimer = setTimeout(() => {
+
+  // An edit that turns the path invalid must also drop the save queued by the
+  // last valid keystroke, or the field and storage end up disagreeing.
+  if (pathSaveTimer !== null) {
+    clearTimeout(pathSaveTimer);
     pathSaveTimer = null;
-    sessionStore.saveSettings({ downloadPath: check.value });
-  }, 400);
+  }
+  if (!check.ok) {
+    pendingPath = null;
+    return;
+  }
+
+  pendingPath = check.value;
+  pathSaveTimer = setTimeout(flushPathSetting, 400);
 }
 
 async function loadPathSetting() {
@@ -128,4 +148,10 @@ async function loadPathSetting() {
 }
 
 pathInput.addEventListener('input', onPathInput);
+
+// The popup document is destroyed the moment it loses focus, taking the pending
+// debounce timer with it — without this the last thing typed is silently lost.
+window.addEventListener('pagehide', flushPathSetting);
+pathInput.addEventListener('change', flushPathSetting);
+
 loadPathSetting();
