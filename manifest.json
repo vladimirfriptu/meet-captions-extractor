@@ -3,7 +3,8 @@
   "name": "Meet Captions Extractor",
   "version": "1.3.0",
   "description": "Records Google Meet live captions and downloads them as a .txt transcript.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "downloads"],
+  "background": { "service_worker": "background.js" },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Meet Captions Extractor"
