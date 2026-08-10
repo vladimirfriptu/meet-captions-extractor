@@ -26,6 +26,25 @@
   }
 
   let persistTimer = null;
+  let tickTimer = null;
+  let orphaned = false;
+
+  // Reloading or updating the extension kills this script's context but leaves
+  // it running in already-open Meet tabs. Every chrome.* call then fails, once
+  // per tick, forever. chrome.runtime.id going undefined is the signal.
+  function extensionAlive() {
+    return !orphaned && Boolean(chrome.runtime && chrome.runtime.id);
+  }
+
+  function shutDownOrphan() {
+    if (orphaned) return;
+    orphaned = true;
+    if (tickTimer !== null) clearInterval(tickTimer);
+    if (persistTimer !== null) clearTimeout(persistTimer);
+    detachObserver();
+    removeToolbarButton();
+    console.warn('[mce] extension was reloaded — reload this tab to keep recording.');
+  }
 
   // A session earns its storage key only once it has something worth keeping.
   // Opening a meeting link and never joining must leave nothing behind, or the
@@ -33,9 +52,17 @@
   // evict a genuine older transcript when the 20-session cap bites.
   function flushPersist() {
     if (!state.session || !state.sessionStored) return;
-    sessionStore.save(state.session).catch((e) => {
-      console.warn('[mce] persist failed:', e.message);
-    });
+    if (!extensionAlive()) {
+      shutDownOrphan();
+      return;
+    }
+    try {
+      sessionStore.save(state.session).catch((e) => {
+        console.warn('[mce] persist failed:', e.message);
+      });
+    } catch (e) {
+      shutDownOrphan();
+    }
   }
 
   function persist() {
@@ -48,6 +75,10 @@
 
   function downloadSession(session) {
     if (!session || !session.records.length) return;
+    if (!extensionAlive()) {
+      shutDownOrphan();
+      return;
+    }
     const download = core.buildDownload(session.records, new Date(session.startedAt));
     chrome.runtime.sendMessage({
       type: 'mce-download',
@@ -476,6 +507,10 @@
   });
 
   async function tick() {
+    if (!extensionAlive()) {
+      shutDownOrphan();
+      return;
+    }
     try {
       const meetId = core.parseMeetId(location.href);
       if (meetId !== state.meetId) await switchSession(meetId);
@@ -485,12 +520,16 @@
       }
       tryAttach();
     } catch (e) {
+      if (!extensionAlive()) {
+        shutDownOrphan();
+        return;
+      }
       console.warn('[mce] tick failed:', e.message);
     }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
+    if (area !== 'local' || !extensionAlive()) return;
     const keys = Object.keys(changes);
     const ownKey = sessionStore.SESSION_PREFIX + state.meetId;
     const touchesOther = keys.some(
@@ -510,7 +549,7 @@
       console.warn('[mce] startup maintenance failed:', e.message);
     })
     .then(tick);
-  setInterval(tick, 1000);
+  tickTimer = setInterval(tick, 1000);
 
   // Debug handles for manual inspection from the DevTools console.
   self.__mceState = state;
