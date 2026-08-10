@@ -1,6 +1,7 @@
 (function () {
   const core = self.MeetCaptionsCore;
   const sessionStore = self.MeetCaptionsSessions;
+  const previousList = self.MeetCaptionsPreviousList;
   const BUTTON_ID = 'mce-cc-btn';
   const PANEL_ID = 'mce-panel';
   const PANEL_WIDTH = 340;
@@ -40,21 +41,19 @@
     }, 1000);
   }
 
-  function triggerDownload(filename, content) {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+  function downloadSession(session) {
+    if (!session || !session.records.length) return;
+    const download = core.buildDownload(session.records, new Date(session.startedAt));
+    chrome.runtime.sendMessage({
+      type: 'mce-download',
+      filename: download.filename,
+      content: download.content,
+    });
   }
 
-  function downloadTranscript() {
-    const records = activeRecords();
-    if (!records.length) return;
-    const download = core.buildDownload(records, new Date());
-    triggerDownload(download.filename, download.content);
+  async function deleteSession(meetId) {
+    await sessionStore.remove(meetId);
+    await refreshPrevious();
   }
 
   function clearTranscript() {
@@ -80,10 +79,14 @@
       '<div class="mce-actions">' +
       '<button class="mce-btn" data-act="clear">Clear</button>' +
       '<button class="mce-btn mce-btn--primary" data-act="download">Download .txt</button>' +
+      '</div>' +
+      '<div class="mce-prev" hidden>' +
+      '<h2>Previous meetings</h2>' +
+      '<ul class="mce-prev-list"></ul>' +
       '</div>';
     const downloadBtn = panel.querySelector('[data-act="download"]');
     const clearBtn = panel.querySelector('[data-act="clear"]');
-    downloadBtn.addEventListener('click', downloadTranscript);
+    downloadBtn.addEventListener('click', () => downloadSession(state.session));
     clearBtn.addEventListener('click', clearTranscript);
     return panel;
   }
@@ -102,6 +105,7 @@
     const downloadBtn = panel.querySelector('[data-act="download"]');
     const clearBtn = panel.querySelector('[data-act="clear"]');
     downloadBtn.disabled = count === 0;
+    downloadBtn.textContent = count ? `Download .txt (${count})` : 'Download .txt';
     clearBtn.disabled = count === 0;
 
     const list = panel.querySelector('.mce-list');
@@ -126,6 +130,16 @@
       list.appendChild(li);
     }
     list.scrollTop = list.scrollHeight;
+
+    const prev = panel.querySelector('.mce-prev');
+    const prevList = panel.querySelector('.mce-prev-list');
+    prev.hidden = state.previous.length === 0;
+    previousList.render(prevList, state.previous, {
+      classPrefix: 'mce-prev-',
+      buttonClass: 'mce-icon-btn',
+      onDownload: downloadSession,
+      onDelete: deleteSession,
+    });
   }
 
   function positionPanel() {
@@ -272,6 +286,20 @@
       `#${PANEL_ID} .mce-btn--primary{background:#1a73e8;border-color:#1a73e8;color:#fff;}`,
       `#${PANEL_ID} .mce-btn--primary:hover{background:#1b66c9;}`,
       `#${PANEL_ID} .mce-btn--primary:disabled{background:#3c4043;border-color:#3c4043;color:#9aa0a6;}`,
+      `#${PANEL_ID} .mce-prev{border-top:1px solid #3c4043;padding:8px 14px 10px;`,
+      `max-height:30vh;overflow-y:auto;}`,
+      `#${PANEL_ID} .mce-prev[hidden]{display:none;}`,
+      `#${PANEL_ID} .mce-prev h2{margin:0 0 6px;font-size:11px;font-weight:500;`,
+      `text-transform:uppercase;letter-spacing:.5px;color:#9aa0a6;}`,
+      `#${PANEL_ID} .mce-prev-list{list-style:none;margin:0;padding:0;}`,
+      `#${PANEL_ID} .mce-prev-list li{display:flex;align-items:center;gap:8px;padding:5px 0;}`,
+      `#${PANEL_ID} .mce-prev-meta{flex:1;min-width:0;}`,
+      `#${PANEL_ID} .mce-prev-title{display:block;overflow:hidden;text-overflow:ellipsis;`,
+      `white-space:nowrap;}`,
+      `#${PANEL_ID} .mce-prev-date{display:block;font-size:11px;color:#9aa0a6;}`,
+      `#${PANEL_ID} .mce-icon-btn{padding:4px 8px;border:1px solid #5f6368;border-radius:6px;`,
+      `background:transparent;color:#8ab4f8;font:inherit;cursor:pointer;white-space:nowrap;}`,
+      `#${PANEL_ID} .mce-icon-btn:hover{background:rgba(255,255,255,.06);}`,
     ].join('');
     document.documentElement.appendChild(style);
   }
