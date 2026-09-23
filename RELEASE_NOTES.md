@@ -1,30 +1,17 @@
-## 1.4.0
+## 1.4.1
 
-### Per-meeting sessions
+### In-bar button fits Meet's redesigned control bar
 
-Captions are now grouped per meeting instead of accumulating in one shared
-transcript. Each meeting gets its own session, keyed by the meeting code in
-the URL. Leaving a meeting and joining another no longer merges the two —
-the meeting you left collapses into a row with its title, start date, a
-**Download .txt** button carrying that meeting's line count, and a delete
-button. Rejoining or refreshing mid-call resumes the existing session
-rather than starting over. Previous meetings persist until deleted, capped
-at the 20 most recently started.
+Meet's new control bar is laid out as a grid of pill-shaped buttons. The
+**CC** button used to land inside the captions toggle's own cell as a 48px
+circle; it now takes its own cell in the bar and copies the size and shape
+of the captions toggle next to it.
 
-If you have an existing recording from before this update, it is preserved
-on first load as a "Previous recording" entry, downloadable and deletable
-like any other session.
+### Clean shutdown after an extension reload
 
-### Configurable download folder
-
-The popup's new **Settings** section takes a folder path. Set it and
-transcripts save silently into that subfolder of your Downloads directory;
-leave it empty and the browser asks where to save every time. The path is
-relative to Downloads — absolute paths and `..` segments are rejected,
-matching a restriction Chrome's downloads API itself enforces.
-
-This adds the `downloads` permission and a background service worker,
-since content scripts cannot call `chrome.downloads` directly.
+Reloading or updating the extension no longer leaves already-open Meet tabs
+logging errors every second. The orphaned script stops, removes its button
+and logs once asking you to reload the tab.
 
 ## Install (no clone required)
 

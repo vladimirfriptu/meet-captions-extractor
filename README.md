@@ -13,7 +13,7 @@ downloads them as a plain-text transcript for analysis.
 
 1. Join a Google Meet call and turn on captions (CC). Recording starts
    automatically.
-2. While captions are on, a round **CC** button (with a line-count badge)
+2. While captions are on, a **CC** button (with a line-count badge)
    appears in the Meet control bar next to the captions button. Click it to
    open a panel showing the latest recorded lines, with **Download .txt** and
    **Clear** (reset before a new call).
