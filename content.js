@@ -229,23 +229,14 @@
 
   // ---- toolbar button --------------------------------------------------
 
-  // The captions toggle carries a "closed_caption" material symbol; its glyph
-  // name is language-independent, unlike the localized aria-label.
-  function findCaptionsToggle() {
-    const icons = document.querySelectorAll('button i');
-    for (const icon of icons) {
-      if (icon.textContent.trim() === 'closed_caption') return icon.closest('button');
-    }
-    return null;
-  }
-
-  function buildToolbarButton(size) {
+  function buildToolbarButton(toggle) {
     const btn = document.createElement('button');
     btn.id = BUTTON_ID;
     btn.type = 'button';
     btn.title = 'Meet Captions Extractor';
-    btn.style.width = `${size}px`;
-    btn.style.height = `${size}px`;
+    btn.style.width = `${toggle.offsetWidth || 48}px`;
+    btn.style.height = `${toggle.offsetHeight || 48}px`;
+    btn.style.borderRadius = getComputedStyle(toggle).borderRadius;
     btn.innerHTML =
       '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">' +
       '<path d="M19 4H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z"/>' +
@@ -261,16 +252,10 @@
       state.countEl = existing.querySelector('.mce-cc-count');
       return;
     }
-    const toggle = findCaptionsToggle();
-    if (!toggle) return;
-    const wrapper =
-      toggle.closest('div[tooltip-id]') || toggle.closest('.juFBl') || toggle.parentElement;
-    const parent = wrapper && wrapper.parentElement;
-    if (!parent) return;
-
-    const size = toggle.offsetHeight || 48;
-    const btn = buildToolbarButton(size);
-    parent.insertBefore(btn, wrapper.nextSibling);
+    const slot = core.findToolbarSlot(document);
+    if (!slot) return;
+    const btn = buildToolbarButton(slot.toggle);
+    slot.cell.after(btn);
     state.toolbarBtn = btn;
     state.countEl = btn.querySelector('.mce-cc-count');
   }
@@ -308,7 +293,7 @@
     style.id = 'mce-styles';
     style.textContent = [
       `#${BUTTON_ID}{position:relative;display:inline-flex;align-items:center;`,
-      `justify-content:center;margin:0 4px;padding:0;border:none;border-radius:50%;`,
+      `justify-content:center;margin:0;padding:0;border:none;border-radius:50%;`,
       `background:rgba(255,255,255,.10);color:#e8eaed;cursor:pointer;box-sizing:border-box;}`,
       `#${BUTTON_ID}:hover{background:rgba(255,255,255,.18);}`,
       `#${BUTTON_ID} svg{display:block;width:24px;height:24px;}`,

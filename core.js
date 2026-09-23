@@ -35,6 +35,30 @@
     return null;
   }
 
+  // Material symbol glyph names are language-independent, unlike aria-labels.
+  function findButtonByGlyph(rootDoc, glyph) {
+    const icons = rootDoc.querySelectorAll('button i');
+    for (const icon of icons) {
+      if (icon.textContent.trim() === glyph) return icon.closest('button');
+    }
+    return null;
+  }
+
+  // The toolbar row is the nearest ancestor shared by the captions toggle and
+  // the hang-up button; the cell is the row's child holding the toggle. Inserting
+  // inside the cell instead would put us in Meet's own component markup.
+  function findToolbarSlot(rootDoc) {
+    const toggle = findButtonByGlyph(rootDoc, 'closed_caption');
+    const hangup = findButtonByGlyph(rootDoc, 'call_end');
+    if (!toggle || !hangup) return null;
+    let cell = toggle;
+    while (cell.parentElement && !cell.parentElement.contains(hangup)) {
+      cell = cell.parentElement;
+    }
+    if (!cell.parentElement) return null;
+    return { toggle, cell };
+  }
+
   function buildTranscript(records, meta) {
     const headerLines = [
       `# Meet transcript — ${meta.date}`,
@@ -151,6 +175,7 @@
     parseRow,
     getCaptionRows,
     findCaptionsContainer,
+    findToolbarSlot,
     buildTranscript,
     buildDownload,
     parseMeetId,

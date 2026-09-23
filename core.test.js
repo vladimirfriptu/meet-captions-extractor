@@ -221,3 +221,37 @@ test('migrateLegacyTranscript falls back to now when t0 is missing', () => {
   assert.strictEqual(migrated.startedAt, 9999);
   assert.strictEqual(migrated.t0, 9999);
 });
+
+// Trimmed from the Meet toolbar DOM (2026-09 redesign): the captions toggle is
+// buried in display:contents wrappers inside its own grid cell.
+const TOOLBAR_HTML = `
+<div class="j7Qpp">
+  <div class="share"><span><button><i>computer_arrow_up</i></button></span></div>
+  <div class="captions-cell">
+    <div tooltip-id="ucc-8" style="display: contents;">
+      <div style="display: contents;">
+        <span data-is-tooltip-wrapper="true"><button aria-label="Turn off captions"><i>closed_caption</i></button></span>
+      </div>
+    </div>
+  </div>
+  <div class="hand"><span><button><i>back_hand</i></button></span></div>
+  <div class="leave"><span><button aria-label="Leave call"><i>call_end</i></button></span></div>
+</div>`;
+
+test('findToolbarSlot returns the captions toggle and its toolbar cell', () => {
+  const doc = buildDoc(TOOLBAR_HTML);
+  const slot = core.findToolbarSlot(doc);
+  assert.ok(slot);
+  assert.strictEqual(slot.toggle.getAttribute('aria-label'), 'Turn off captions');
+  assert.strictEqual(slot.cell.className, 'captions-cell');
+});
+
+test('findToolbarSlot returns null without the captions toggle', () => {
+  const doc = buildDoc(TOOLBAR_HTML.replace('closed_caption', 'closed_caption_off'));
+  assert.strictEqual(core.findToolbarSlot(doc), null);
+});
+
+test('findToolbarSlot returns null when the toggle is outside the call toolbar', () => {
+  const doc = buildDoc(TOOLBAR_HTML.replace('call_end', 'more_vert'));
+  assert.strictEqual(core.findToolbarSlot(doc), null);
+});
