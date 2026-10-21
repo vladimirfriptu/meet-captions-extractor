@@ -16,6 +16,8 @@
     container: null,
     observer: null,
     toolbarBtn: null,
+    toolbarCell: null,
+    trackingToolbar: false,
     countEl: null,
     panel: null,
     panelOpen: false,
@@ -237,6 +239,7 @@
     btn.style.width = `${toggle.offsetWidth || 48}px`;
     btn.style.height = `${toggle.offsetHeight || 48}px`;
     btn.style.borderRadius = getComputedStyle(toggle).borderRadius;
+    btn.style.visibility = 'hidden';
     btn.innerHTML =
       '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">' +
       '<path d="M19 4H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z"/>' +
@@ -255,15 +258,58 @@
     const slot = core.findToolbarSlot(document);
     if (!slot) return;
     const btn = buildToolbarButton(slot.toggle);
-    slot.cell.after(btn);
+    document.body.appendChild(btn);
     state.toolbarBtn = btn;
+    state.toolbarCell = slot.cell;
     state.countEl = btn.querySelector('.mce-cc-count');
+    trackToolbar();
+  }
+
+  // The toolbar row is React-managed and centred: a foreign child there is
+  // dropped on every re-render and each re-insert shifts the whole row. So the
+  // button lives on <body> and follows the row's geometry instead.
+  function positionToolbarButton() {
+    const btn = state.toolbarBtn;
+    if (!btn) return;
+    if (!state.toolbarCell || !document.contains(state.toolbarCell)) {
+      const slot = core.findToolbarSlot(document);
+      state.toolbarCell = slot ? slot.cell : null;
+    }
+    const cell = state.toolbarCell;
+    if (!cell) {
+      btn.style.visibility = 'hidden';
+      return;
+    }
+    const rowRect = cell.parentElement.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    // Meet slides the bar off-screen when idle; the button must go with it.
+    const shown = rowRect.height > 0 && rowRect.bottom <= window.innerHeight + 1;
+    btn.style.visibility = shown ? 'visible' : 'hidden';
+    const maxLeft = window.innerWidth - btn.offsetWidth - 8;
+    btn.style.left = `${Math.min(rowRect.right + 8, maxLeft)}px`;
+    btn.style.top = `${cellRect.top}px`;
+  }
+
+  function trackToolbar() {
+    if (state.trackingToolbar) return;
+    state.trackingToolbar = true;
+    const frame = () => {
+      if (!state.toolbarBtn) {
+        state.trackingToolbar = false;
+        return;
+      }
+      positionToolbarButton();
+      if (state.panelOpen) positionPanel();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   function removeToolbarButton() {
     const existing = document.getElementById(BUTTON_ID);
     if (existing) existing.remove();
     state.toolbarBtn = null;
+    state.toolbarCell = null;
     state.countEl = null;
     closePanel();
   }
@@ -292,7 +338,7 @@
     const style = document.createElement('style');
     style.id = 'mce-styles';
     style.textContent = [
-      `#${BUTTON_ID}{position:relative;display:inline-flex;align-items:center;`,
+      `#${BUTTON_ID}{position:fixed;z-index:2147483646;display:inline-flex;align-items:center;`,
       `justify-content:center;margin:0;padding:0;border:none;border-radius:50%;`,
       `background:rgba(255,255,255,.10);color:#e8eaed;cursor:pointer;box-sizing:border-box;}`,
       `#${BUTTON_ID}:hover{background:rgba(255,255,255,.18);}`,
