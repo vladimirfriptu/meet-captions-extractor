@@ -96,6 +96,8 @@
       return null;
     }
     const segments = pathname.split('/').filter(Boolean);
+    // Meet moved meetings from /<code> to /meet/<code>.
+    if (segments.length === 2 && segments[0] === 'meet') segments.shift();
     if (segments.length !== 1) return null;
     return MEET_CODE.test(segments[0]) ? segments[0] : null;
   }

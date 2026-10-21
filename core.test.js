@@ -106,10 +106,17 @@ test('parseMeetId extracts the meeting code from a Meet URL', () => {
   assert.strictEqual(core.parseMeetId('https://meet.google.com/abc-defg-hij?authuser=0'), 'abc-defg-hij');
 });
 
+test('parseMeetId accepts the /meet/<code> path', () => {
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/meet/pwt-apfo-gwj'), 'pwt-apfo-gwj');
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/meet/pwt-apfo-gwj?authuser=0'), 'pwt-apfo-gwj');
+});
+
 test('parseMeetId returns null outside a meeting', () => {
   assert.strictEqual(core.parseMeetId('https://meet.google.com/'), null);
   assert.strictEqual(core.parseMeetId('https://meet.google.com/landing'), null);
   assert.strictEqual(core.parseMeetId('https://meet.google.com/lookup/abc'), null);
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/meet/landing'), null);
+  assert.strictEqual(core.parseMeetId('https://meet.google.com/meet'), null);
   assert.strictEqual(core.parseMeetId('not a url'), null);
 });
 
