@@ -2,6 +2,8 @@
   const core = self.MeetCaptionsCore;
   const sessionStore = self.MeetCaptionsSessions;
   const previousList = self.MeetCaptionsPreviousList;
+  const relay = self.MeetCaptionsRelay.createRelay();
+  const RELAY_PROBE_MS = 5000;
   const BUTTON_ID = 'mce-cc-btn';
   const PANEL_ID = 'mce-panel';
   const PANEL_WIDTH = 340;
@@ -552,6 +554,47 @@
     if (state.panelOpen) positionPanel();
   });
 
+  let lastProbeAt = 0;
+  let relayBusy = false;
+
+  function relayCall(method, path, body) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'mce-relay', method, path, body }, (reply) => {
+          const failed = chrome.runtime.lastError || !reply;
+          resolve(failed ? { ok: false } : reply);
+        });
+      } catch (e) {
+        resolve({ ok: false });
+      }
+    });
+  }
+
+  // Optional CLI service: probe while it is down, push deltas while it is up.
+  async function relayStep() {
+    if (relayBusy || !state.session) return;
+    relayBusy = true;
+    try {
+      if (!relay.isAlive()) {
+        const now = Date.now();
+        if (now - lastProbeAt < RELAY_PROBE_MS) return;
+        lastProbeAt = now;
+        const probe = await relayCall('GET', '/health');
+        if (probe.ok) relay.setAlive(true);
+        else return;
+      }
+      const payload = relay.buildPayload(state.session);
+      if (!payload) return;
+      // Captions keep arriving during the await, so count now, not after it.
+      const expectedCount = state.session.records.length;
+      const reply = await relayCall('POST', '/captions', payload);
+      if (!reply.ok) relay.setAlive(false);
+      else if (reply.data) relay.acknowledge(reply.data.records, expectedCount);
+    } finally {
+      relayBusy = false;
+    }
+  }
+
   async function tick() {
     if (!extensionAlive()) {
       shutDownOrphan();
@@ -565,6 +608,7 @@
         sessionStore.touchActive(state.meetId).catch(() => {});
       }
       tryAttach();
+      relayStep();
     } catch (e) {
       if (!extensionAlive()) {
         shutDownOrphan();

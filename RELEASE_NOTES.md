@@ -1,3 +1,16 @@
+## Unreleased
+
+### Optional CLI service for agents
+
+`node cli/index.js serve` starts a local service. The extension connects to
+it by itself and pushes captions, so an agent can run `read` or `watch`
+instead of downloading a file. Without the service nothing changes.
+
+### Button works again in Meet's new control bar
+
+Meet renamed the captions toggle icon; the in-bar button is found by the new
+icon again.
+
 ## 1.4.1
 
 ### In-bar button fits Meet's redesigned control bar

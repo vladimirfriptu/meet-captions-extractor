@@ -38,6 +38,26 @@ where to save on every download. The path is relative to the Downloads
 folder — absolute paths and `..` segments are rejected, because Chrome's
 downloads API does not allow them.
 
+## Use from an agent (optional)
+
+A small local service lets an agent read the running transcript without a
+download. Without it the extension works exactly as before.
+
+```
+node cli/index.js serve            # start the service (127.0.0.1:47821)
+node cli/index.js read             # print the whole transcript
+node cli/index.js read --tail 20   # last 20 lines
+node cli/index.js read --since 05:30
+node cli/index.js watch            # print each line once it is final
+node cli/index.js watch --raw      # print every update
+```
+
+The extension finds a running service by itself (it checks every 5 seconds)
+and sends the captions to it. Stop the service and recording continues as
+usual. The service listens on `127.0.0.1` only and accepts captions only from
+the extension. `--port N` changes the port for the CLI, but the extension
+looks for the default port only. The CLI is not part of the extension zip.
+
 ## Notes
 
 - Captions carry no timestamp in Meet — times are measured from when

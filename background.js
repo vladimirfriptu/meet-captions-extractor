@@ -43,6 +43,37 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === 'mce-download') handleDownload(msg);
 });
 
+// Optional CLI service (cli/). The content script cannot fetch http://127.0.0.1
+// from an https page without mixed-content trouble, so it asks this worker. A
+// failed fetch is the normal "service not running" case and stays silent.
+const RELAY_BASE = 'http://127.0.0.1:47821';
+
+async function handleRelay(msg) {
+  try {
+    const init = { method: msg.method };
+    if (msg.body !== undefined) {
+      init.headers = { 'content-type': 'application/json' };
+      init.body = JSON.stringify(msg.body);
+    }
+    const res = await fetch(`${RELAY_BASE}${msg.path}`, init);
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      data = null;
+    }
+    return { ok: res.ok, data };
+  } catch (e) {
+    return { ok: false };
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== 'mce-relay') return false;
+  handleRelay(msg).then(sendResponse);
+  return true;
+});
+
 // The content script also runs maintenance, but only on a Meet page. Running it
 // here means an upgrading user finds their migrated transcript in the popup even
 // if they never open Meet again.
