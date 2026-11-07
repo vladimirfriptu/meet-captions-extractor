@@ -248,6 +248,18 @@
     return btn;
   }
 
+  let slotMissLogged = false;
+  function logSlotMiss() {
+    if (slotMissLogged) return;
+    slotMissLogged = true;
+    const glyphs = Array.from(document.querySelectorAll('button i, button [class*="icon"], button svg'))
+      .slice(0, 40)
+      .map((el) => `${el.tagName}.${el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className}="${(el.textContent || '').trim().slice(0, 30)}"`);
+    const labelled = Array.from(document.querySelectorAll('button[aria-label]'))
+      .map((b) => b.getAttribute('aria-label'));
+    console.warn('[mce] toolbar slot not found. glyph elements:', glyphs, 'button aria-labels:', labelled);
+  }
+
   function injectToolbarButton() {
     const existing = document.getElementById(BUTTON_ID);
     if (existing) {
@@ -256,7 +268,10 @@
       return;
     }
     const slot = core.findToolbarSlot(document);
-    if (!slot) return;
+    if (!slot) {
+      logSlotMiss();
+      return;
+    }
     const btn = buildToolbarButton(slot.toggle);
     document.body.appendChild(btn);
     state.toolbarBtn = btn;

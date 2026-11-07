@@ -253,6 +253,13 @@ test('findToolbarSlot returns the captions toggle and its toolbar cell', () => {
   assert.strictEqual(slot.cell.className, 'captions-cell');
 });
 
+test('findToolbarSlot finds the translate_cc toggle of the new Meet toolbar', () => {
+  const doc = buildDoc(TOOLBAR_HTML.replace('closed_caption', 'translate_cc'));
+  const slot = core.findToolbarSlot(doc);
+  assert.ok(slot);
+  assert.strictEqual(slot.cell.className, 'captions-cell');
+});
+
 test('findToolbarSlot returns null without the captions toggle', () => {
   const doc = buildDoc(TOOLBAR_HTML.replace('closed_caption', 'closed_caption_off'));
   assert.strictEqual(core.findToolbarSlot(doc), null);

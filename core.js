@@ -36,10 +36,11 @@
   }
 
   // Material symbol glyph names are language-independent, unlike aria-labels.
-  function findButtonByGlyph(rootDoc, glyph) {
+  function findButtonByGlyph(rootDoc, glyphs) {
+    const wanted = Array.isArray(glyphs) ? glyphs : [glyphs];
     const icons = rootDoc.querySelectorAll('button i');
     for (const icon of icons) {
-      if (icon.textContent.trim() === glyph) return icon.closest('button');
+      if (wanted.includes(icon.textContent.trim())) return icon.closest('button');
     }
     return null;
   }
@@ -48,7 +49,8 @@
   // the hang-up button; the cell is the row's child holding the toggle. Inserting
   // inside the cell instead would put us in Meet's own component markup.
   function findToolbarSlot(rootDoc) {
-    const toggle = findButtonByGlyph(rootDoc, 'closed_caption');
+    // Meet renamed the toggle glyph from closed_caption to translate_cc.
+    const toggle = findButtonByGlyph(rootDoc, ['translate_cc', 'closed_caption']);
     const hangup = findButtonByGlyph(rootDoc, 'call_end');
     if (!toggle || !hangup) return null;
     let cell = toggle;
