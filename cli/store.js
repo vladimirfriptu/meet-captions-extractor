@@ -111,7 +111,7 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
     subscribers.clear();
   }
 
-  return { upsert, health, transcript, subscribe, dispose, getTitle: () => title };
+  return { upsert, health, transcript, subscribe, dispose, getTitle: () => title, subscriberCount: () => subscribers.size };
 }
 
 module.exports = { createStore };
