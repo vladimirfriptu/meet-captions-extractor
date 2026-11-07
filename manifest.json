@@ -12,7 +12,7 @@
   "content_scripts": [
     {
       "matches": ["https://meet.google.com/*"],
-      "js": ["core.js", "sessions.js", "previous-list.js", "content.js"],
+      "js": ["core.js", "sessions.js", "previous-list.js", "relay.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

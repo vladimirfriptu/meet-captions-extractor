@@ -7,7 +7,7 @@ version := `node -p "require('./manifest.json').version"`
 name := "meet-captions-extractor"
 
 # Runtime files shipped to users (no tests, no dev/config files)
-ship := "manifest.json core.js sessions.js previous-list.js content.js background.js popup.html popup.css popup.js README.md"
+ship := "manifest.json core.js sessions.js previous-list.js relay.js content.js background.js popup.html popup.css popup.js README.md"
 
 # Show available recipes
 default:
