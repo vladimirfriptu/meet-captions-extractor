@@ -70,3 +70,32 @@ test('a different meetId resends the whole session', () => {
   assert.deepStrictEqual(payload.records, [A]);
   assert.strictEqual(payload.meetId, 'xyz-wxyz-abc');
 });
+
+test('acknowledge with a mismatched stored count makes the next payload full', () => {
+  const relay = createRelay();
+  relay.setAlive(true);
+  const session = makeSession([A, B]);
+  relay.buildPayload(session);
+  relay.acknowledge(1, 2);
+  assert.strictEqual(relay.isAlive(), true);
+  assert.deepStrictEqual(relay.buildPayload(session).records, [A, B]);
+});
+
+test('acknowledge with a matching count keeps deltas', () => {
+  const relay = createRelay();
+  relay.setAlive(true);
+  const session = makeSession([A, B]);
+  relay.buildPayload(session);
+  relay.acknowledge(2, 2);
+  assert.strictEqual(relay.buildPayload(session), null);
+});
+
+test('clearing the session (new t0, ids restart) resends everything', () => {
+  const relay = createRelay();
+  relay.setAlive(true);
+  relay.buildPayload(makeSession([A, B]));
+  const cleared = { meetId: 'abc-defg-hij', title: 'Standup', t0: 9000, records: [A] };
+  const payload = relay.buildPayload(cleared);
+  assert.deepStrictEqual(payload.records, [A]);
+  assert.strictEqual(payload.startedAt, 9000);
+});

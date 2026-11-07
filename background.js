@@ -56,7 +56,13 @@ async function handleRelay(msg) {
       init.body = JSON.stringify(msg.body);
     }
     const res = await fetch(`${RELAY_BASE}${msg.path}`, init);
-    return { ok: res.ok };
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      data = null;
+    }
+    return { ok: res.ok, data };
   } catch (e) {
     return { ok: false };
   }

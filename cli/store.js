@@ -59,7 +59,9 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
 
   function upsert(payload) {
     validate(payload);
-    if (payload.meetId !== meetId) reset(payload.meetId);
+    const clearedInPlace =
+      payload.meetId === meetId && Number.isFinite(payload.startedAt) && payload.startedAt !== startedAt;
+    if (payload.meetId !== meetId || clearedInPlace) reset(payload.meetId);
     title = payload.title || '';
     startedAt = Number.isFinite(payload.startedAt) ? payload.startedAt : now();
     lastUpdateAt = now();

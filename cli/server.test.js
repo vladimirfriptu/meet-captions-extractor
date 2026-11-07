@@ -170,3 +170,38 @@ test('a second server on the same port rejects with EADDRINUSE', async () => {
     store.dispose();
   }
 });
+
+function rawGet(port, path, host) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, headers: { host } }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('a rebound Host header is rejected with 403, localhost hosts are accepted', () =>
+  withServer(async ({ server, store }) => {
+    store.upsert({ meetId: 'm1', title: 'T', startedAt: 0, records: [rec(1, 'secret')] });
+    assert.strictEqual(await rawGet(server.port, '/transcript', `attacker.example:${server.port}`), 403);
+    assert.strictEqual(await rawGet(server.port, '/transcript', `127.0.0.1:${server.port}`), 200);
+    assert.strictEqual(await rawGet(server.port, '/transcript', `localhost:${server.port}`), 200);
+  }));
+
+test('captions reply reports the stored record count', () =>
+  withServer(async ({ base }) => {
+    const res = await post(base, body([rec(1, 'a'), rec(2, 'b')]));
+    const json = await res.json();
+    assert.strictEqual(json.records, 2);
+  }));
+
+test('preflight allows private network access', () =>
+  withServer(async ({ base }) => {
+    const pre = await fetch(`${base}/captions`, {
+      method: 'OPTIONS',
+      headers: { origin: EXT, 'access-control-request-private-network': 'true' },
+    });
+    assert.strictEqual(pre.headers.get('access-control-allow-private-network'), 'true');
+  }));

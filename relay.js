@@ -5,11 +5,13 @@
   function createRelay() {
     let alive = false;
     let sentMeetId = null;
+    let sentT0 = null;
     const sent = new Map();
 
     function forget() {
       sent.clear();
       sentMeetId = null;
+      sentT0 = null;
     }
 
     function setAlive(value) {
@@ -20,9 +22,11 @@
 
     function buildPayload(session) {
       if (!alive || !session) return null;
-      if (session.meetId !== sentMeetId) {
+      // t0 changes when the user clears the transcript; ids then restart at 1.
+      if (session.meetId !== sentMeetId || session.t0 !== sentT0) {
         sent.clear();
         sentMeetId = session.meetId;
+        sentT0 = session.t0;
       }
       const changed = [];
       for (const rec of session.records) {
@@ -40,7 +44,13 @@
       };
     }
 
-    return { isAlive: () => alive, setAlive, buildPayload };
+    // The service replies with how many records it holds. A different number
+    // means it restarted or lost state, so the next payload must be full.
+    function acknowledge(storedCount, expectedCount) {
+      if (storedCount !== expectedCount) forget();
+    }
+
+    return { isAlive: () => alive, setAlive, buildPayload, acknowledge };
   }
 
   const api = { createRelay };

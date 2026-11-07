@@ -585,8 +585,11 @@
       }
       const payload = relay.buildPayload(state.session);
       if (!payload) return;
+      // Captions keep arriving during the await, so count now, not after it.
+      const expectedCount = state.session.records.length;
       const reply = await relayCall('POST', '/captions', payload);
       if (!reply.ok) relay.setAlive(false);
+      else if (reply.data) relay.acknowledge(reply.data.records, expectedCount);
     } finally {
       relayBusy = false;
     }

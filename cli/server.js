@@ -3,6 +3,7 @@ const http = require('node:http');
 const DEFAULT_PORT = 47821;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const EXTENSION_ORIGIN = /^chrome-extension:\/\//;
+const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
 function startServer({ port = DEFAULT_PORT, store }) {
   const streams = new Set();
@@ -79,11 +80,16 @@ function startServer({ port = DEFAULT_PORT, store }) {
       }
       throw e;
     }
-    sendJson(res, 200, { ok: true }, corsHeaders);
+    sendJson(res, 200, { ok: true, records: store.health().records }, corsHeaders);
   }
 
   const server = http.createServer(async (req, res) => {
     try {
+      // A rebound DNS name still reaches us on loopback; its Host gives it away.
+      if (!LOOPBACK_HOST.test(req.headers.host || '')) {
+        sendJson(res, 403, { error: 'host not allowed' });
+        return;
+      }
       const url = new URL(req.url, 'http://127.0.0.1');
       const origin = req.headers.origin;
       const corsHeaders = {};
@@ -97,6 +103,9 @@ function startServer({ port = DEFAULT_PORT, store }) {
       }
 
       if (req.method === 'OPTIONS') {
+        if (req.headers['access-control-request-private-network']) {
+          corsHeaders['access-control-allow-private-network'] = 'true';
+        }
         send(res, 204, {
           ...corsHeaders,
           'access-control-allow-methods': 'GET, POST, OPTIONS',

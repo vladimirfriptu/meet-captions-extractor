@@ -134,3 +134,14 @@ test('invalid payloads throw BAD_PAYLOAD and leave the store unchanged', () => {
   assert.strictEqual(store.health().records, 1);
   store.dispose();
 });
+
+test('same meetId with a new startedAt (transcript cleared) drops old records', () => {
+  const { store } = newStore();
+  store.upsert({ meetId: 'm1', title: 'T', startedAt: 1000, records: [rec(1, 'old'), rec(2, 'older')] });
+  store.upsert({ meetId: 'm1', title: 'T', startedAt: 5000, records: [rec(1, 'fresh')] });
+  const text = store.transcript({});
+  assert.match(text, /fresh/);
+  assert.doesNotMatch(text, /old/);
+  assert.strictEqual(store.health().records, 1);
+  store.dispose();
+});
