@@ -8,6 +8,7 @@ const USAGE = [
   '  serve [--port N]                         start the local service',
   '  read  [--tail N] [--since mm:ss]         print the current transcript',
   '  watch [--raw]                            print new lines as they are final',
+  '  wait-finish                              block until the meeting ends, then print a message',
   'All commands accept --port N (default ' + DEFAULT_PORT + ').',
 ].join('\n');
 
@@ -117,10 +118,40 @@ async function runWatch(port, flags, io) {
   return 0;
 }
 
+async function runWaitFinish(port, io) {
+  let res;
+  try {
+    res = await fetch(`http://127.0.0.1:${port}/wait-finish`, { signal: io.signal });
+  } catch (e) {
+    if (e.name === 'AbortError') return 0;
+    if (!isConnectionFailure(e)) throw e;
+    io.err(notRunning(port));
+    return 1;
+  }
+  if (!res.ok) {
+    io.err(`Service answered ${res.status}.\n`);
+    return 1;
+  }
+  let text = '';
+  try {
+    text = (await res.text()).trim();
+  } catch (e) {
+    if (e.name === 'AbortError') return 0;
+  }
+  if (!text) {
+    io.err('The service stopped before the meeting finished.\n');
+    return 1;
+  }
+  const info = JSON.parse(text);
+  const name = info.title || info.meetId;
+  io.out(`Meeting finished (${name}, ${info.records} lines). Read it with: meet-captions read\n`);
+  return 0;
+}
+
 async function run(argv, io) {
   const [command, ...rest] = argv;
   try {
-    if (!['serve', 'read', 'watch'].includes(command)) {
+    if (!['serve', 'read', 'watch', 'wait-finish'].includes(command)) {
       io.err(USAGE + '\n');
       return 1;
     }
@@ -128,6 +159,7 @@ async function run(argv, io) {
     const port = flags.port === undefined ? DEFAULT_PORT : Number(flags.port);
     if (command === 'serve') return await runServe(port, io);
     if (command === 'read') return await runRead(port, flags, io);
+    if (command === 'wait-finish') return await runWaitFinish(port, io);
     return await runWatch(port, flags, io);
   } catch (e) {
     io.err(`${e.message}\n`);

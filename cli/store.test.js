@@ -145,3 +145,64 @@ test('same meetId with a new startedAt (transcript cleared) drops old records', 
   assert.strictEqual(store.health().records, 1);
   store.dispose();
 });
+
+test('onFinish fires once after the active window passes without pushes', async () => {
+  const store = createStore({ activeWindowMs: 40, finalAfterMs: 10 });
+  let calls = 0;
+  let info = null;
+  store.onFinish((i) => { calls += 1; info = i; });
+  store.upsert(payload('m1', [rec(1, 'x')]));
+  await new Promise((r) => setTimeout(r, 25));
+  assert.strictEqual(calls, 0);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.strictEqual(calls, 1);
+  assert.deepStrictEqual(info, { meetId: 'm1', title: 'T', records: 1 });
+  store.dispose();
+});
+
+test('a push inside the window postpones the finish', async () => {
+  const store = createStore({ activeWindowMs: 50, finalAfterMs: 10 });
+  let calls = 0;
+  store.onFinish(() => { calls += 1; });
+  store.upsert(payload('m1', [rec(1, 'a')]));
+  await new Promise((r) => setTimeout(r, 30));
+  store.upsert(payload('m1', [rec(1, 'ab')]));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(calls, 0);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.strictEqual(calls, 1);
+  store.dispose();
+});
+
+test('onFinish answers at once when the stored meeting is already inactive', () => {
+  const { store, clock } = newStore();
+  store.upsert(payload('m1', [rec(1, 'x')]));
+  clock.advance(30001);
+  let info = null;
+  store.onFinish((i) => { info = i; });
+  assert.strictEqual(info.meetId, 'm1');
+  store.dispose();
+});
+
+test('onFinish waits for a meeting when none was received yet', async () => {
+  const store = createStore({ activeWindowMs: 30, finalAfterMs: 10 });
+  let calls = 0;
+  store.onFinish(() => { calls += 1; });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.strictEqual(calls, 0);
+  store.upsert(payload('m1', [rec(1, 'x')]));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.strictEqual(calls, 1);
+  store.dispose();
+});
+
+test('a cancelled onFinish never fires', async () => {
+  const store = createStore({ activeWindowMs: 20, finalAfterMs: 10 });
+  let calls = 0;
+  const cancel = store.onFinish(() => { calls += 1; });
+  cancel();
+  store.upsert(payload('m1', [rec(1, 'x')]));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.strictEqual(calls, 0);
+  store.dispose();
+});

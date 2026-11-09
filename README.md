@@ -50,7 +50,14 @@ node cli/index.js read --tail 20   # last 20 lines
 node cli/index.js read --since 05:30
 node cli/index.js watch            # print each line once it is final
 node cli/index.js watch --raw      # print every update
+node cli/index.js wait-finish      # block until the meeting ends
 ```
+
+`wait-finish` returns after 30 seconds without new captions and prints
+`Meeting finished (<title>, N lines). Read it with: meet-captions read`. Run it
+as a background command in an agent session: the session wakes up when the
+command exits and can then call `read`. Over HTTP the same is `GET /wait-finish`.
+If the meeting already ended, it answers at once.
 
 The extension finds a running service by itself (it checks every 5 seconds)
 and sends the captions to it. Stop the service and recording continues as
