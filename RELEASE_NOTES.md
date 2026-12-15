@@ -1,3 +1,22 @@
+## 1.5.1
+
+### Captions are recorded again
+
+The extension could stay attached to an unrelated region of the page when
+captions were switched on after the call started, and then record nothing
+useful. It now re-checks the captions region every second and switches to it.
+
+### Recurring meetings get one transcript per call
+
+A recurring meeting reuses the same code, so a new call used to append to the
+previous transcript. If the last recorded line is more than 2 hours old, the
+old transcript moves to **Previous meetings** and a new one starts.
+
+### CLI: `wait-finish`
+
+`node cli/index.js wait-finish` blocks until the meeting ends, so an agent
+knows when to stop reading.
+
 ## 1.5.0
 
 ### Optional CLI service for agents
