@@ -35,6 +35,16 @@
     return null;
   }
 
+  // The structural fallback in findCaptionsContainer can match an unrelated
+  // region (e.g. "In call") before captions are switched on. Re-resolving on
+  // every call lets the real Captions region replace it once it exists.
+  function pickContainer(rootDoc, current) {
+    const found = findCaptionsContainer(rootDoc);
+    if (found) return found;
+    if (current && rootDoc.contains(current)) return current;
+    return null;
+  }
+
   // Material symbol glyph names are language-independent, unlike aria-labels.
   function findButtonByGlyph(rootDoc, glyphs) {
     const wanted = Array.isArray(glyphs) ? glyphs : [glyphs];
@@ -179,6 +189,7 @@
     parseRow,
     getCaptionRows,
     findCaptionsContainer,
+    pickContainer,
     findToolbarSlot,
     buildTranscript,
     buildDownload,

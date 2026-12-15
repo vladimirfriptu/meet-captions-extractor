@@ -439,16 +439,13 @@
       syncToolbar();
       return;
     }
-    if (state.container && !document.contains(state.container)) {
+    const container = core.pickContainer(document, state.container);
+    if (container !== state.container) {
       if (state.observer) state.observer.disconnect();
-      state.container = null;
+      state.container = container;
       state.observer = null;
-    }
-
-    if (!state.container) {
-      const container = core.findCaptionsContainer(document);
+      state.nodeToId = new WeakMap();
       if (container) {
-        state.container = container;
         state.observer = new MutationObserver(() => ingest());
         state.observer.observe(container, {
           childList: true,

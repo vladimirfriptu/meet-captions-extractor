@@ -48,6 +48,39 @@ test('findCaptionsContainer falls back to structure when label is localized', ()
   assert.ok(container);
 });
 
+const IN_CALL_HTML = `
+<div role="region" aria-label="In call">
+  <div class="tile">
+    <div class="header"><img src="https://x/a"><div><span>Bohdan</span></div></div>
+    <div class="text">You can't unmute someone else</div>
+  </div>
+</div>`;
+
+test('pickContainer switches from a fallback region to Captions once it appears', () => {
+  const doc = buildDoc(IN_CALL_HTML);
+  const early = core.pickContainer(doc, null);
+  assert.strictEqual(early.getAttribute('aria-label'), 'In call');
+
+  const holder = doc.createElement('div');
+  holder.innerHTML = CAPTIONS_HTML;
+  doc.body.appendChild(holder);
+  const later = core.pickContainer(doc, early);
+  assert.strictEqual(later.getAttribute('aria-label'), 'Captions');
+});
+
+test('pickContainer keeps the current container while nothing better exists', () => {
+  const doc = buildDoc(IN_CALL_HTML);
+  const early = core.pickContainer(doc, null);
+  assert.strictEqual(core.pickContainer(doc, early), early);
+});
+
+test('pickContainer drops a container that left the document', () => {
+  const doc = buildDoc(CAPTIONS_HTML);
+  const container = core.pickContainer(doc, null);
+  container.remove();
+  assert.strictEqual(core.pickContainer(doc, container), null);
+});
+
 test('parseRow extracts speaker and text', () => {
   const doc = buildDoc(CAPTIONS_HTML);
   const container = core.findCaptionsContainer(doc);
