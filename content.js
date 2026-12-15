@@ -31,6 +31,9 @@
 
   let persistTimer = null;
   let tickTimer = null;
+  // Archiving must finish before the fresh session writes to the same key,
+  // or the late remove() would delete the new transcript.
+  let rotation = Promise.resolve();
   let orphaned = false;
 
   // Reloading or updating the extension kills this script's context but leaves
@@ -60,10 +63,13 @@
       shutDownOrphan();
       return;
     }
+    const session = state.session;
     try {
-      sessionStore.save(state.session).catch((e) => {
-        console.warn('[mce] persist failed:', e.message);
-      });
+      rotation
+        .then(() => sessionStore.save(session))
+        .catch((e) => {
+          console.warn('[mce] persist failed:', e.message);
+        });
     } catch (e) {
       shutDownOrphan();
     }
@@ -75,6 +81,31 @@
       persistTimer = null;
       flushPersist();
     }, 1000);
+  }
+
+  function archiveStale(stale) {
+    const archived = core.archivedSession(stale);
+    rotation = rotation
+      .then(async () => {
+        await sessionStore.save(archived);
+        await sessionStore.remove(stale.meetId);
+        await refreshPrevious();
+      })
+      .catch((e) => {
+        console.warn('[mce] archiving the previous call failed:', e.message);
+      });
+  }
+
+  function startFreshSession() {
+    const stale = state.session;
+    archiveStale(stale);
+    state.session = core.freshSession(stale.meetId, Date.now());
+    state.sessionStored = false;
+    state.nodeToId = new WeakMap();
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
   }
 
   function downloadSession(session) {
@@ -414,6 +445,12 @@
     for (const row of rows) {
       const parsed = core.parseRow(row);
       if (!parsed) continue;
+      if (
+        !state.nodeToId.has(row) &&
+        core.isSessionStale(state.session, Date.now(), core.SESSION_GAP_MS)
+      ) {
+        startFreshSession();
+      }
       if (state.nodeToId.has(row)) {
         const id = state.nodeToId.get(row);
         const rec = state.session.records.find((r) => r.id === id);
@@ -488,19 +525,12 @@
         state.sessionStored = false;
       } else {
         const existing = await sessionStore.load(meetId);
-        if (existing) {
+        if (existing && !core.isSessionStale(existing, Date.now(), core.SESSION_GAP_MS)) {
           state.session = existing;
           state.sessionStored = true;
         } else {
-          const now = Date.now();
-          state.session = {
-            meetId,
-            title: meetId,
-            startedAt: now,
-            t0: now,
-            nextId: 1,
-            records: [],
-          };
+          if (existing) archiveStale(existing);
+          state.session = core.freshSession(meetId, Date.now());
           state.sessionStored = false;
         }
       }

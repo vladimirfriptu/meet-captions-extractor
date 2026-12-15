@@ -81,6 +81,61 @@ test('pickContainer drops a container that left the document', () => {
   assert.strictEqual(core.pickContainer(doc, container), null);
 });
 
+const HOUR = 3600 * 1000;
+const sampleSession = () => ({
+  meetId: 'abc-defg-hij',
+  title: 'Daily',
+  startedAt: 1000,
+  t0: 1000,
+  nextId: 3,
+  records: [
+    { id: 1, speaker: 'A', text: 'x', t: 0 },
+    { id: 2, speaker: 'B', text: 'y', t: 30 * 60 * 1000 },
+  ],
+});
+
+test('lastActivityAt is t0 plus the last record offset', () => {
+  assert.strictEqual(core.lastActivityAt(sampleSession()), 1000 + 30 * 60 * 1000);
+});
+
+test('lastActivityAt falls back to startedAt for an empty session', () => {
+  const session = { ...sampleSession(), records: [] };
+  assert.strictEqual(core.lastActivityAt(session), 1000);
+});
+
+test('isSessionStale is true only after the gap has passed', () => {
+  const session = sampleSession();
+  const last = core.lastActivityAt(session);
+  assert.strictEqual(core.isSessionStale(session, last + HOUR, 2 * HOUR), false);
+  assert.strictEqual(core.isSessionStale(session, last + 3 * HOUR, 2 * HOUR), true);
+});
+
+test('an empty session is never stale', () => {
+  const session = { ...sampleSession(), records: [] };
+  assert.strictEqual(core.isSessionStale(session, 1000 + 100 * HOUR, 2 * HOUR), false);
+});
+
+test('archivedSession gets a unique key and keeps the content', () => {
+  const session = sampleSession();
+  const archived = core.archivedSession(session);
+  assert.strictEqual(archived.meetId, 'abc-defg-hij@1000');
+  assert.strictEqual(archived.title, 'Daily');
+  assert.deepStrictEqual(archived.records, session.records);
+  assert.strictEqual(session.meetId, 'abc-defg-hij');
+});
+
+test('freshSession starts empty at the given time', () => {
+  const fresh = core.freshSession('abc-defg-hij', 5000);
+  assert.deepStrictEqual(fresh, {
+    meetId: 'abc-defg-hij',
+    title: 'abc-defg-hij',
+    startedAt: 5000,
+    t0: 5000,
+    nextId: 1,
+    records: [],
+  });
+});
+
 test('parseRow extracts speaker and text', () => {
   const doc = buildDoc(CAPTIONS_HTML);
   const container = core.findCaptionsContainer(doc);

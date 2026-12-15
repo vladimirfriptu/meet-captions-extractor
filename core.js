@@ -170,6 +170,30 @@
     return { keep: sorted.slice(0, limit), drop: sorted.slice(limit) };
   }
 
+  // A recurring meeting (e.g. a daily) keeps the same code for every occurrence,
+  // so the code alone cannot tell today's call from yesterday's. A long silence
+  // is the only signal that a new call has started.
+  const SESSION_GAP_MS = 2 * 60 * 60 * 1000;
+
+  function lastActivityAt(session) {
+    const records = session.records;
+    if (!records.length) return session.startedAt;
+    return session.t0 + records[records.length - 1].t;
+  }
+
+  function isSessionStale(session, now, gapMs) {
+    if (!session.records.length) return false;
+    return now - lastActivityAt(session) > gapMs;
+  }
+
+  function archivedSession(session) {
+    return { ...session, meetId: `${session.meetId}@${session.startedAt}` };
+  }
+
+  function freshSession(meetId, now) {
+    return { meetId, title: meetId, startedAt: now, t0: now, nextId: 1, records: [] };
+  }
+
   function migrateLegacyTranscript(oldValue, now) {
     if (!oldValue || !Array.isArray(oldValue.records) || !oldValue.records.length) return null;
     const t0 = typeof oldValue.t0 === 'number' ? oldValue.t0 : now;
@@ -201,6 +225,11 @@
     sortSessions,
     pruneSessions,
     migrateLegacyTranscript,
+    SESSION_GAP_MS,
+    lastActivityAt,
+    isSessionStale,
+    archivedSession,
+    freshSession,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
