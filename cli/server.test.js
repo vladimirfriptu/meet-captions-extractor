@@ -205,3 +205,30 @@ test('preflight allows private network access', () =>
     });
     assert.strictEqual(pre.headers.get('access-control-allow-private-network'), 'true');
   }));
+
+test('wait-finish answers once the meeting goes quiet', () =>
+  withServer(async ({ base }) => {
+    await post(base, body([rec(1, 'x')]));
+    const started = Date.now();
+    const res = await fetch(`${base}/wait-finish`);
+    const json = JSON.parse((await res.text()).trim());
+    assert.deepStrictEqual(json, { meetId: 'm1', title: 'T', records: 1 });
+    assert.ok(Date.now() - started >= 30);
+  }, { activeWindowMs: 40, finalAfterMs: 10 }));
+
+test('wait-finish rejects a web page origin', () =>
+  withServer(async ({ base }) => {
+    const res = await fetch(`${base}/wait-finish`, { headers: { origin: 'https://evil.example' } });
+    assert.strictEqual(res.status, 403);
+  }));
+
+test('a wait-finish client that disconnects is forgotten', () =>
+  withServer(async ({ base, store }) => {
+    const req = http.get(`${base}/wait-finish`);
+    req.on('error', () => {});
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(store.finishWaiterCount(), 1);
+    req.destroy();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(store.finishWaiterCount(), 0);
+  }));

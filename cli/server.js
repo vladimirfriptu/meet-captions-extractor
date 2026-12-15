@@ -3,6 +3,7 @@ const http = require('node:http');
 const DEFAULT_PORT = 47821;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const EXTENSION_ORIGIN = /^chrome-extension:\/\//;
+const KEEPALIVE_MS = 15000;
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
 function startServer({ port = DEFAULT_PORT, store }) {
@@ -54,6 +55,24 @@ function startServer({ port = DEFAULT_PORT, store }) {
     };
     req.on('close', cleanup);
     res.on('close', cleanup);
+  }
+
+  // Held open until the meeting goes quiet. Keepalive newlines stop the
+  // client's body timeout from cutting a long meeting short.
+  function handleWaitFinish(req, res) {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' });
+    res.flushHeaders();
+    const keepalive = setInterval(() => res.write('\n'), KEEPALIVE_MS);
+    const cancel = store.onFinish((info) => {
+      clearInterval(keepalive);
+      res.end(`${JSON.stringify(info)}\n`);
+    });
+    streams.add(res);
+    res.on('close', () => {
+      clearInterval(keepalive);
+      cancel();
+      streams.delete(res);
+    });
   }
 
   async function handleCaptions(req, res, corsHeaders) {
@@ -134,6 +153,10 @@ function startServer({ port = DEFAULT_PORT, store }) {
           return;
         }
         send(res, 200, { 'content-type': 'text/plain; charset=utf-8' }, text);
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/wait-finish') {
+        handleWaitFinish(req, res);
         return;
       }
       if (req.method === 'GET' && url.pathname === '/stream') {

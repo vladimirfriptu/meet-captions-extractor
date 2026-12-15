@@ -48,6 +48,94 @@ test('findCaptionsContainer falls back to structure when label is localized', ()
   assert.ok(container);
 });
 
+const IN_CALL_HTML = `
+<div role="region" aria-label="In call">
+  <div class="tile">
+    <div class="header"><img src="https://x/a"><div><span>Bohdan</span></div></div>
+    <div class="text">You can't unmute someone else</div>
+  </div>
+</div>`;
+
+test('pickContainer switches from a fallback region to Captions once it appears', () => {
+  const doc = buildDoc(IN_CALL_HTML);
+  const early = core.pickContainer(doc, null);
+  assert.strictEqual(early.getAttribute('aria-label'), 'In call');
+
+  const holder = doc.createElement('div');
+  holder.innerHTML = CAPTIONS_HTML;
+  doc.body.appendChild(holder);
+  const later = core.pickContainer(doc, early);
+  assert.strictEqual(later.getAttribute('aria-label'), 'Captions');
+});
+
+test('pickContainer keeps the current container while nothing better exists', () => {
+  const doc = buildDoc(IN_CALL_HTML);
+  const early = core.pickContainer(doc, null);
+  assert.strictEqual(core.pickContainer(doc, early), early);
+});
+
+test('pickContainer drops a container that left the document', () => {
+  const doc = buildDoc(CAPTIONS_HTML);
+  const container = core.pickContainer(doc, null);
+  container.remove();
+  assert.strictEqual(core.pickContainer(doc, container), null);
+});
+
+const HOUR = 3600 * 1000;
+const sampleSession = () => ({
+  meetId: 'abc-defg-hij',
+  title: 'Daily',
+  startedAt: 1000,
+  t0: 1000,
+  nextId: 3,
+  records: [
+    { id: 1, speaker: 'A', text: 'x', t: 0 },
+    { id: 2, speaker: 'B', text: 'y', t: 30 * 60 * 1000 },
+  ],
+});
+
+test('lastActivityAt is t0 plus the last record offset', () => {
+  assert.strictEqual(core.lastActivityAt(sampleSession()), 1000 + 30 * 60 * 1000);
+});
+
+test('lastActivityAt falls back to startedAt for an empty session', () => {
+  const session = { ...sampleSession(), records: [] };
+  assert.strictEqual(core.lastActivityAt(session), 1000);
+});
+
+test('isSessionStale is true only after the gap has passed', () => {
+  const session = sampleSession();
+  const last = core.lastActivityAt(session);
+  assert.strictEqual(core.isSessionStale(session, last + HOUR, 2 * HOUR), false);
+  assert.strictEqual(core.isSessionStale(session, last + 3 * HOUR, 2 * HOUR), true);
+});
+
+test('an empty session is never stale', () => {
+  const session = { ...sampleSession(), records: [] };
+  assert.strictEqual(core.isSessionStale(session, 1000 + 100 * HOUR, 2 * HOUR), false);
+});
+
+test('archivedSession gets a unique key and keeps the content', () => {
+  const session = sampleSession();
+  const archived = core.archivedSession(session);
+  assert.strictEqual(archived.meetId, 'abc-defg-hij@1000');
+  assert.strictEqual(archived.title, 'Daily');
+  assert.deepStrictEqual(archived.records, session.records);
+  assert.strictEqual(session.meetId, 'abc-defg-hij');
+});
+
+test('freshSession starts empty at the given time', () => {
+  const fresh = core.freshSession('abc-defg-hij', 5000);
+  assert.deepStrictEqual(fresh, {
+    meetId: 'abc-defg-hij',
+    title: 'abc-defg-hij',
+    startedAt: 5000,
+    t0: 5000,
+    nextId: 1,
+    records: [],
+  });
+});
+
 test('parseRow extracts speaker and text', () => {
   const doc = buildDoc(CAPTIONS_HTML);
   const container = core.findCaptionsContainer(doc);

@@ -121,3 +121,36 @@ test('an unknown command prints usage and exits non-zero', async () => {
   assert.notStrictEqual(code, 0);
   assert.match(io.errText(), /usage/i);
 });
+
+test('wait-finish prints a message when the meeting ends and exits 0', async () => {
+  const io = makeIo();
+  let code;
+  await withServer(async ({ port, push }) => {
+    await push([rec(1, 'one'), rec(2, 'two')]);
+    code = await run(['wait-finish', '--port', port], io);
+  }, { activeWindowMs: 40, finalAfterMs: 10 });
+  assert.strictEqual(code, 0);
+  assert.match(io.outText(), /finished/i);
+  assert.match(io.outText(), /2 lines/);
+  assert.match(io.outText(), /meet-captions read/);
+});
+
+test('wait-finish against a closed port says the service is not running', async () => {
+  const io = makeIo();
+  const code = await run(['wait-finish', '--port', '1'], io);
+  assert.notStrictEqual(code, 0);
+  assert.match(io.errText(), /not running/i);
+});
+
+test('wait-finish exits non-zero when the service stops before the meeting ends', async () => {
+  const io = makeIo();
+  const store = createStore({ activeWindowMs: 60000 });
+  const server = await startServer({ port: 0, store });
+  const done = run(['wait-finish', '--port', String(server.port)], io);
+  await new Promise((r) => setTimeout(r, 100));
+  await server.close();
+  store.dispose();
+  const code = await done;
+  assert.notStrictEqual(code, 0);
+  assert.match(io.errText(), /stopped/i);
+});

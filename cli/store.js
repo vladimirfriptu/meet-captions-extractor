@@ -27,6 +27,8 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
   const records = new Map();
   const finalized = new Set();
   const subscribers = new Set();
+  const finishWaiters = new Set();
+  let idleTimer = null;
 
   function emit(record, final) {
     const event = { id: record.id, speaker: record.speaker, text: record.text, t: record.t, final };
@@ -50,6 +52,30 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
     return latest;
   }
 
+  function finishInfo() {
+    return { meetId, title, records: records.size };
+  }
+
+  function armIdleTimer() {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      const waiters = Array.from(finishWaiters);
+      finishWaiters.clear();
+      for (const fn of waiters) fn(finishInfo());
+    }, activeWindowMs);
+  }
+
+  // The meeting counts as finished when no push arrived for activeWindowMs.
+  function onFinish(fn) {
+    if (meetId !== null && !health().active) {
+      fn(finishInfo());
+      return () => {};
+    }
+    finishWaiters.add(fn);
+    return () => finishWaiters.delete(fn);
+  }
+
   function reset(nextMeetId) {
     clearTimer();
     records.clear();
@@ -65,6 +91,7 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
     title = payload.title || '';
     startedAt = Number.isFinite(payload.startedAt) ? payload.startedAt : now();
     lastUpdateAt = now();
+    armIdleTimer();
 
     let latestChanged = false;
     const before = latestRecord();
@@ -110,10 +137,13 @@ function createStore({ now = Date.now, finalAfterMs = 3000, activeWindowMs = 300
 
   function dispose() {
     clearTimer();
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+    finishWaiters.clear();
     subscribers.clear();
   }
 
-  return { upsert, health, transcript, subscribe, dispose, getTitle: () => title, subscriberCount: () => subscribers.size };
+  return { upsert, health, transcript, subscribe, dispose, getTitle: () => title, subscriberCount: () => subscribers.size, onFinish, finishWaiterCount: () => finishWaiters.size };
 }
 
 module.exports = { createStore };
